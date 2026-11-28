@@ -61,7 +61,7 @@ tt_skip(tt_entry ent, int alpha, int beta)
 }
 
 static void record_move(struct search_state *ss, move m);
-static void update_histories(struct search_state *ss, selector *s, move best_move, enum bound_type bound);
+static void update_histories(struct search_state *ss, selector *s, move best_move, enum bound_type bound, unsigned depth);
 
 static const int PIECE_VALUE[NUM_PIECE_TYPES] =
 {
@@ -74,7 +74,7 @@ static const int PIECE_VALUE[NUM_PIECE_TYPES] =
 };
 
 static int
-qsearch_rec(struct search_state *ss, int alpha, int beta, time_manager *tm)
+qsearch_rec(struct search_state *ss, int alpha, int beta, unsigned depth)
 {
 	position *pos;
 	selector s;
@@ -107,10 +107,10 @@ qsearch_rec(struct search_state *ss, int alpha, int beta, time_manager *tm)
 	if (!in_check(pos) && best_score < alpha - PARAMETER(delta_big))
 		return alpha;
 
-	++ss->depth, ++ss->ply;
+	++ss->ply;
 	++ss->nodes;
 	++ss->qnodes;
-	ss->qsearch_max = MAX(ss->qsearch_max, ss->depth);
+	ss->qsearch_max = MAX(ss->qsearch_max, depth);
 
 	s = selector_of(ss, ent.bound == INVALID ? NULL_MOVE : ent.best_move, QUIESCENCE);
 
@@ -133,7 +133,7 @@ qsearch_rec(struct search_state *ss, int alpha, int beta, time_manager *tm)
 		}
 		else
 		{
-			score = -qsearch_rec(ss, -beta, -MAX(best_score, alpha), tm);
+			score = -qsearch_rec(ss, -beta, -MAX(best_score, alpha), depth + 1);
 		}
 
 		undo_move(pos, m);
@@ -147,7 +147,7 @@ qsearch_rec(struct search_state *ss, int alpha, int beta, time_manager *tm)
 		}
 	}
 
-	--ss->depth, --ss->ply;
+	--ss->ply;
 
 	if (!s.selected)
 	{
@@ -156,9 +156,8 @@ qsearch_rec(struct search_state *ss, int alpha, int beta, time_manager *tm)
 			best_score = -MATE_IN(ss->ply);
 	}
 
-	if (!tm->has_expired) store(ss->tt, pos->key, (tt_entry)
+	store(ss->tt, pos->key, (tt_entry)
 	{
-		.depth=0,
 		.best_move=best_move,
 		.score=adjust_mate_score(best_score, -ss->ply),
 		.bound=
@@ -175,53 +174,52 @@ qsearch_rec(struct search_state *ss, int alpha, int beta, time_manager *tm)
 static unsigned LMR_REDUCTION[MAX_PLY][MAX_MOVES];
 
 static bool
-nmp_condition(const struct search_state *ss, bool pv)
+nmp_condition(const struct search_state *ss)
 {
-	return !pv && !in_check(ss->pos);
+	return !in_check(ss->pos);
 }
 
 static bool
-lmr_condition(const struct search_state *ss, const selector *s)
+lmr_condition(const struct search_state *ss, const selector *s, unsigned depth)
 {
 	return
-		ss->depth >= 3 &&
+		depth >= 3 &&
 		s->selected >= 3 &&
 		!in_check(ss->pos) &&
 		!ss->pos->sf->previous->checkers;
 }
 
 static bool
-rfp_condition(const struct search_state *ss, bool pv, tt_entry ent, int eval, int beta)
+rfp_condition(const struct search_state *ss, tt_entry ent, int eval, int beta, unsigned depth)
 {
 	int margin;
 
-	margin = PARAMETER(rfp_margin_a) * ss->depth + PARAMETER(rfp_margin_b);
+	margin = PARAMETER(rfp_margin_a) * depth + PARAMETER(rfp_margin_b);
 
 	return
-		ss->depth <= 7 &&
+		depth <= 7 &&
 		!in_check(ss->pos) &&
 		eval - margin >= beta &&
 		ent.bound != INVALID &&
-		!pv &&
 		!is_capture(ss->pos, ent.best_move);
 }
 
 static bool
-fp_condition(const struct search_state *ss, int eval, int alpha, move m)
+fp_condition(const struct search_state *ss, int eval, int alpha, move m, unsigned depth)
 {
 	int margin;
 
-	margin = PARAMETER(fp_margin_a) * ss->depth + PARAMETER(fp_margin_b);
+	margin = PARAMETER(fp_margin_a) * depth + PARAMETER(fp_margin_b);
 
 	return
-		ss->depth <= 3 &&
+		depth <= 3 &&
 		!in_check(ss->pos) &&
 		eval + margin <= alpha &&
 		!is_capture(ss->pos, m);
 }
 
 static int
-search_rec(struct search_state *ss, int alpha, int beta, time_manager *tm, bool pv)
+search_rec(struct search_state *ss, int alpha, int beta, unsigned depth)
 {
 	position *pos;
 	selector s;
@@ -230,6 +228,7 @@ search_rec(struct search_state *ss, int alpha, int beta, time_manager *tm, bool 
 	state_frame sf;
 	tt_entry ent;
 	bool first_move;
+	unsigned reduction;
 
 	assert(alpha < beta);
 
@@ -241,7 +240,7 @@ search_rec(struct search_state *ss, int alpha, int beta, time_manager *tm, bool 
 	pos = ss->pos;
 	ent = probe(ss->tt, pos->key);
 
-	if (!pv && ent.depth >= ss->depth)
+	if (ent.depth >= depth)
 	{
 		if (ent.bound == LOWER) alpha = MAX(alpha, adjust_mate_score(ent.score, ss->ply));
 		if (ent.bound == UPPER) beta  = MIN(beta, adjust_mate_score(ent.score, ss->ply));
@@ -249,29 +248,25 @@ search_rec(struct search_state *ss, int alpha, int beta, time_manager *tm, bool 
 			return adjust_mate_score(ent.score, ss->ply);
 	}
 
-	if (!ss->depth)
-		return qsearch_rec(ss, alpha, beta, tm);
+	if (!depth)
+		return qsearch_rec(ss, alpha, beta, depth + 1);
 
 	stand_pat = evaluate(pos);
-	if (rfp_condition(ss, pv, ent, stand_pat, beta))
+	if (rfp_condition(ss, ent, stand_pat, beta, depth))
 		return stand_pat;
 
-	--ss->depth, ++ss->ply;
+	++ss->ply;
 	++ss->nodes;
 
-	if (pv) ss->pv[ss->ply][0] = NULL_MOVE;
-
-	if (nmp_condition(ss, pv))
+	if (nmp_condition(ss))
 	{
-		unsigned reduction = MIN(ss->depth, PARAMETER(nmp_reduction));
-		ss->depth -= reduction;
+		reduction = MIN(depth, PARAMETER(nmp_reduction));
 		do_move(pos, NULL_MOVE, &sf);
-		score = -search_rec(ss, -beta, -(beta - 1), tm, false);
+		score = -search_rec(ss, -beta, -(beta - 1), depth - reduction);
 		undo_move(pos, NULL_MOVE);
-		ss->depth += reduction;
 		if (score >= beta)
 		{
-			++ss->depth, --ss->ply;
+			--ss->ply;
 			return beta;
 		}
 	}
@@ -280,7 +275,7 @@ search_rec(struct search_state *ss, int alpha, int beta, time_manager *tm, bool 
 	best_score = -oo;
 	first_move = true;
 
-	while (!tm_hard_expired(tm, ss) && !is_null(m = select(&s)))
+	while (!tm_hard_expired((time_manager *) ss->tm, ss) && !is_null(m = select(&s)))
 	{
 		if (pos->sf->rule50 > 100)
 		{
@@ -298,26 +293,20 @@ search_rec(struct search_state *ss, int alpha, int beta, time_manager *tm, bool 
 		}
 		else if (first_move)
 		{
-			score = -search_rec(ss, -beta, -alpha, tm, pv);
+			score = -search_rec(ss, -beta, -alpha, depth - 1);
 
 			first_move = false;
 		}
-		else if (!fp_condition(ss, stand_pat, MAX(best_score, alpha), m))
+		else if (!fp_condition(ss, stand_pat, MAX(best_score, alpha), m, depth))
 		{
-			if (lmr_condition(ss, &s))
+			if (lmr_condition(ss, &s, depth))
 			{
-				unsigned reduction = MIN(ss->depth, LMR_REDUCTION[ss->depth + 1][s.selected]);
-				ss->depth -= reduction;
-				score = -search_rec(ss, -(MAX(best_score, alpha) + 1), -MAX(best_score, alpha), tm, false);
-				ss->depth += reduction;
+				reduction = MIN(depth, LMR_REDUCTION[depth][s.selected]);
+				score = -search_rec(ss, -(MAX(best_score, alpha) + 1), -MAX(best_score, alpha), depth - reduction);
 			}
 
-			if (!lmr_condition(ss, &s) || score > best_score)
-				score = -search_rec(ss, -(MAX(best_score, alpha) + 1), -MAX(best_score, alpha), tm, false);
-
-			// re-search fail-high nodes
-			if (score > best_score && pv)
-				score = -search_rec(ss, -beta, -MAX(alpha, best_score), tm, true);
+			if (!lmr_condition(ss, &s, depth) || score > best_score)
+				score = -search_rec(ss, -(MAX(best_score, alpha) + 1), -MAX(best_score, alpha), depth - 1);
 		}
 
 		undo_move(pos, m);
@@ -327,17 +316,11 @@ search_rec(struct search_state *ss, int alpha, int beta, time_manager *tm, bool 
 			best_score = score;
 			best_move = m;
 
-			if (pv)
-			{
-				ss->pv[ss->ply - 1][0] = m;
-				*movecpy(ss->pv[ss->ply - 1] + 1, ss->pv[ss->ply], ss->depth) = NULL_MOVE;
-			}
-
 			if (score >= beta) break;
 		}
 	}
 
-	++ss->depth, --ss->ply;
+	--ss->ply;
 
 	if (!s.selected)
 	{
@@ -349,12 +332,12 @@ search_rec(struct search_state *ss, int alpha, int beta, time_manager *tm, bool 
 		update_histories(ss, &s, best_move,
 			best_score >= beta  ? LOWER :
 			best_score <= alpha ? UPPER :
-			EXACT);
+			EXACT, depth);
 	}
 
-	if (!tm->has_expired) store(ss->tt, pos->key, (tt_entry)
+	if (!((time_manager *) ss->tm)->has_expired) store(ss->tt, pos->key, (tt_entry)
 	{
-		.depth=(u8)ss->depth,
+		.depth=(u8)depth,
 		.best_move=best_move,
 		.score=adjust_mate_score(best_score, -ss->ply),
 		.bound=
@@ -363,7 +346,125 @@ search_rec(struct search_state *ss, int alpha, int beta, time_manager *tm, bool 
 			best_score <= alpha ? UPPER :
 			EXACT
 		),
-		.pv=pv
+		.pv=false
+	});
+
+	return best_score;
+}
+
+static int
+pvsearch_rec(struct search_state *ss, int alpha, int beta, unsigned depth)
+{
+	position *pos;
+	selector s;
+	move m, best_move;
+	int score, best_score;
+	state_frame sf;
+	tt_entry ent;
+	bool first_move;
+	unsigned reduction;
+
+	assert(alpha < beta);
+
+	alpha = MAX(alpha, -MATE_IN(ss->ply));
+	beta  = MIN(beta,  +MATE_IN(ss->ply + 1));
+	if (alpha >= beta)
+		return alpha;
+
+	pos = ss->pos;
+	ent = probe(ss->tt, pos->key);
+
+	if (!depth)
+		return qsearch_rec(ss, alpha, beta, depth + 1);
+
+	++ss->ply;
+	++ss->nodes;
+
+	ss->pv[ss->ply][0] = NULL_MOVE;
+
+	s = selector_of(ss, ent.bound == INVALID ? NULL_MOVE : ent.best_move, MAIN);
+	best_score = -oo;
+	first_move = true;
+
+	while (!tm_hard_expired((time_manager *) ss->tm, ss) && !is_null(m = select(&s)))
+	{
+		if (pos->sf->rule50 > 100)
+		{
+			best_score = DRAW;
+			best_move = NULL_MOVE;
+			break;
+		}
+
+		record_move(ss, m);
+		do_move(pos, m, &sf);
+
+		if (is_repetition(pos))
+		{
+			score = DRAW;
+		}
+		else if (first_move)
+		{
+			score = -pvsearch_rec(ss, -beta, -alpha, depth - 1);
+
+			first_move = false;
+		}
+		else
+		{
+			if (lmr_condition(ss, &s, depth))
+			{
+				reduction = MIN(depth, LMR_REDUCTION[depth][s.selected]);
+				score = -search_rec(ss, -(MAX(best_score, alpha) + 1), -MAX(best_score, alpha), depth - reduction);
+			}
+
+			if (!lmr_condition(ss, &s, depth) || score > best_score)
+				score = -search_rec(ss, -(MAX(best_score, alpha) + 1), -MAX(best_score, alpha), depth - 1);
+
+			// re-search fail-high nodes
+			if (score > best_score)
+				score = -pvsearch_rec(ss, -beta, -MAX(alpha, best_score), depth - 1);
+		}
+
+		undo_move(pos, m);
+
+		if (score > best_score)
+		{
+			best_score = score;
+			best_move = m;
+
+			ss->pv[ss->ply - 1][0] = m;
+			*movecpy(ss->pv[ss->ply - 1] + 1, ss->pv[ss->ply], depth) = NULL_MOVE;
+
+			if (score >= beta) break;
+		}
+	}
+
+	--ss->ply;
+
+	if (!s.selected)
+	{
+		best_move = NULL_MOVE;
+		best_score = in_check(pos) ? -MATE_IN(ss->ply) : DRAW;
+	}
+	else
+	{
+		update_histories(ss, &s, best_move,
+			best_score >= beta  ? LOWER :
+			best_score <= alpha ? UPPER :
+			EXACT, depth);
+	}
+
+	if (!((time_manager *) ss->tm)->has_expired) store(ss->tt, pos->key, (tt_entry)
+	{
+		.depth=(u8)depth,
+		.best_move=best_move,
+		.score=adjust_mate_score(best_score, -ss->ply),
+		.bound=
+		(
+			best_score >= beta  ? LOWER :
+			best_score <= alpha ? UPPER :
+			EXACT
+		),
+		.pv=true
 	});
 
 	return best_score;
@@ -426,6 +527,7 @@ search_internal(position *pos, limit lim, transposition_table *tt, bool info_pri
 	ss->hist = calloc(1, sizeof(struct histories));
 
 	tm = &(time_manager) { .l=lim };
+	ss->tm = tm;
 	res = (struct search_result) {};
 	tm_start(tm);
 	tt_new_search(tt);
@@ -433,7 +535,7 @@ search_internal(position *pos, limit lim, transposition_table *tt, bool info_pri
 	score = 0;
 	for (ss->depth = 0; !tm_soft_expired(tm, ss) && ss->depth <= mate_score_distance(score) + 1; ++ss->depth)
 	{
-		score = search_rec(ss, -oo, oo, tm, true);
+		score = pvsearch_rec(ss, -oo, oo, ss->depth);
 
 		// do not use partial search results
 		if (tm_hard_expired(tm, ss)) break;
@@ -502,14 +604,14 @@ update_continuations(struct search_state *ss, move m, int bonus)
 }
 
 static void
-update_histories(struct search_state *ss, selector *s, move best_move, enum bound_type bound)
+update_histories(struct search_state *ss, selector *s, move best_move, enum bound_type bound, unsigned depth)
 {
 	move m;
 	int bonus_abs, bonus;
 	usize i;
 	pctype pc, capture;
 
-	bonus_abs = MIN(MAX(((int) (ss->depth * ss->depth)), -MAX_HISTORY), +MAX_HISTORY);
+	bonus_abs = MIN(MAX(((int) (depth * depth)), -MAX_HISTORY), +MAX_HISTORY);
 
 	if (bound == LOWER)
 	{

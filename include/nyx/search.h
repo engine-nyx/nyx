@@ -62,6 +62,7 @@ struct search_state
 {
 	node_count nodes, qnodes;
 	unsigned depth, qsearch_max, ply;
+	void *tm;
 
 	transposition_table *tt;
 	position *pos;
