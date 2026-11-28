@@ -284,6 +284,8 @@ search_rec(struct search_state *ss, int alpha, int beta, unsigned depth)
 			break;
 		}
 
+		reduction = lmr_condition(ss, &s, depth) ? MIN(depth, LMR_REDUCTION[depth][s.selected]) : 1;
+
 		record_move(ss, m);
 		do_move(pos, m, &sf);
 
@@ -297,15 +299,11 @@ search_rec(struct search_state *ss, int alpha, int beta, unsigned depth)
 
 			first_move = false;
 		}
-		else if (!fp_condition(ss, stand_pat, MAX(best_score, alpha), m, depth))
+		else if (!fp_condition(ss, stand_pat, MAX(best_score, alpha), m, depth - reduction))
 		{
-			if (lmr_condition(ss, &s, depth))
-			{
-				reduction = MIN(depth, LMR_REDUCTION[depth][s.selected]);
-				score = -search_rec(ss, -(MAX(best_score, alpha) + 1), -MAX(best_score, alpha), depth - reduction);
-			}
+			score = -search_rec(ss, -(MAX(best_score, alpha) + 1), -MAX(best_score, alpha), depth - reduction);
 
-			if (!lmr_condition(ss, &s, depth) || score > best_score)
+			if (lmr_condition(ss, &s, depth) && score > best_score)
 				score = -search_rec(ss, -(MAX(best_score, alpha) + 1), -MAX(best_score, alpha), depth - 1);
 		}
 
@@ -395,6 +393,8 @@ pvsearch_rec(struct search_state *ss, int alpha, int beta, unsigned depth)
 			break;
 		}
 
+		reduction = lmr_condition(ss, &s, depth) ? MIN(depth, LMR_REDUCTION[depth][s.selected]) : 1;
+
 		record_move(ss, m);
 		do_move(pos, m, &sf);
 
@@ -410,13 +410,9 @@ pvsearch_rec(struct search_state *ss, int alpha, int beta, unsigned depth)
 		}
 		else
 		{
-			if (lmr_condition(ss, &s, depth))
-			{
-				reduction = MIN(depth, LMR_REDUCTION[depth][s.selected]);
-				score = -search_rec(ss, -(MAX(best_score, alpha) + 1), -MAX(best_score, alpha), depth - reduction);
-			}
+			score = -search_rec(ss, -(MAX(best_score, alpha) + 1), -MAX(best_score, alpha), depth - reduction);
 
-			if (!lmr_condition(ss, &s, depth) || score > best_score)
+			if (lmr_condition(ss, &s, depth) && score > best_score)
 				score = -search_rec(ss, -(MAX(best_score, alpha) + 1), -MAX(best_score, alpha), depth - 1);
 
 			// re-search fail-high nodes
