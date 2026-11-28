@@ -28,7 +28,8 @@ tm_hard_expired_internal(const time_manager *tm, const struct search_state *ss)
 {
 	millis ms;
 
-	if (atomic_load_explicit(tm->l.stop, memory_order_relaxed) || ss->depth >= MAX_PLY) return true;
+	if (atomic_load_explicit(tm->l.stop, memory_order_relaxed))
+		return true;
 
 	ms = ss->nodes & 1024 ? now() : tm->start;
 
@@ -37,7 +38,7 @@ tm_hard_expired_internal(const time_manager *tm, const struct search_state *ss)
 	switch (tm->l.type)
 	{
 	case MOVETIME : return ms - tm->start > tm->l.movetime;
-	case DEPTH    : return ss->depth > tm->l.depth;
+	case DEPTH    : return false;
 	case NODES    : return ss->nodes > tm->l.nodes;
 	case CLOCK    : return ms - tm->start > tm->l.time[ss->pos->root_stm] / (40 - ss->pos->root_fullmove); /* TODO really bad approximator */
 	case INFINITE : return false;
@@ -62,5 +63,8 @@ tm_hard_expired(time_manager *tm, const struct search_state *ss)
 bool
 tm_soft_expired(time_manager *tm, const struct search_state *ss)
 {
+	if (ss->depth >= MAX_PLY || (tm->l.type == DEPTH && ss->depth > tm->l.depth))
+		return true;
+
 	return tm_hard_expired(tm, ss);
 }
