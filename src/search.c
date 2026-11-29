@@ -125,6 +125,7 @@ qsearch_rec(struct search_state *ss, int alpha, int beta, unsigned depth)
 		if (!in_check(pos) && stand_pat + PIECE_VALUE[ptype_of(pos->by_square[m.to])] + PARAMETER(delta_small) < alpha)
 			continue;
 
+		record_move(ss, m);
 		do_move(pos, m, &sf);
 
 		if (is_repetition(pos))
@@ -180,17 +181,17 @@ nmp_condition(const struct search_state *ss)
 }
 
 static bool
-lmr_condition(const struct search_state *ss, const selector *s, unsigned depth)
+lmr_condition(const struct search_state *ss, const selector *s, move m, unsigned depth)
 {
 	return
-		depth >= 3 &&
+		depth < 3 &&
 		s->selected >= 3 &&
 		!in_check(ss->pos) &&
-		!ss->pos->sf->previous->checkers;
+		!gives_check(ss->pos, m);
 }
 
 static bool
-rfp_condition(const struct search_state *ss, tt_entry ent, int eval, int beta, unsigned depth)
+rfp_condition(const struct search_state *ss, int eval, int beta, unsigned depth)
 {
 	int margin;
 
@@ -199,9 +200,7 @@ rfp_condition(const struct search_state *ss, tt_entry ent, int eval, int beta, u
 	return
 		depth <= 7 &&
 		!in_check(ss->pos) &&
-		eval - margin >= beta &&
-		ent.bound != INVALID &&
-		!is_capture(ss->pos, ent.best_move);
+		eval - margin >= beta;
 }
 
 static bool
@@ -215,7 +214,8 @@ fp_condition(const struct search_state *ss, int eval, int alpha, move m, unsigne
 		depth <= 3 &&
 		!in_check(ss->pos) &&
 		eval + margin <= alpha &&
-		!is_capture(ss->pos, m);
+		!is_capture(ss->pos, m) &&
+		!gives_check(ss->pos, m);
 }
 
 static int
@@ -252,7 +252,7 @@ search_rec(struct search_state *ss, int alpha, int beta, unsigned depth)
 		return qsearch_rec(ss, alpha, beta, depth + 1);
 
 	stand_pat = evaluate(pos);
-	if (rfp_condition(ss, ent, stand_pat, beta, depth))
+	if (rfp_condition(ss, stand_pat, beta, depth))
 		return stand_pat;
 
 	++ss->ply;
@@ -261,6 +261,7 @@ search_rec(struct search_state *ss, int alpha, int beta, unsigned depth)
 	if (nmp_condition(ss))
 	{
 		reduction = MIN(depth, PARAMETER(nmp_reduction));
+		record_move(ss, NULL_MOVE);
 		do_move(pos, NULL_MOVE, &sf);
 		score = -search_rec(ss, -beta, -(beta - 1), depth - reduction);
 		undo_move(pos, NULL_MOVE);
@@ -284,7 +285,10 @@ search_rec(struct search_state *ss, int alpha, int beta, unsigned depth)
 			break;
 		}
 
-		reduction = lmr_condition(ss, &s, depth) ? MIN(depth, LMR_REDUCTION[depth][s.selected]) : 1;
+		reduction = 1 + (lmr_condition(ss, &s, m, depth) ? MIN(depth, LMR_REDUCTION[depth][s.selected]) : 0);
+		assert(reduction);
+		if (!first_move && fp_condition(ss, stand_pat, MAX(best_score, alpha), m, depth - reduction))
+			continue;
 
 		record_move(ss, m);
 		do_move(pos, m, &sf);
@@ -299,11 +303,11 @@ search_rec(struct search_state *ss, int alpha, int beta, unsigned depth)
 
 			first_move = false;
 		}
-		else if (!fp_condition(ss, stand_pat, MAX(best_score, alpha), m, depth - reduction))
+		else
 		{
 			score = -search_rec(ss, -(MAX(best_score, alpha) + 1), -MAX(best_score, alpha), depth - reduction);
 
-			if (lmr_condition(ss, &s, depth) && score > best_score)
+			if (reduction != 1 && score > best_score)
 				score = -search_rec(ss, -(MAX(best_score, alpha) + 1), -MAX(best_score, alpha), depth - 1);
 		}
 
@@ -393,7 +397,8 @@ pvsearch_rec(struct search_state *ss, int alpha, int beta, unsigned depth)
 			break;
 		}
 
-		reduction = lmr_condition(ss, &s, depth) ? MIN(depth, LMR_REDUCTION[depth][s.selected]) : 1;
+		reduction = 1 + (lmr_condition(ss, &s, m, depth) ? MIN(depth, LMR_REDUCTION[depth][s.selected]) : 0);
+		assert(reduction);
 
 		record_move(ss, m);
 		do_move(pos, m, &sf);
@@ -412,7 +417,7 @@ pvsearch_rec(struct search_state *ss, int alpha, int beta, unsigned depth)
 		{
 			score = -search_rec(ss, -(MAX(best_score, alpha) + 1), -MAX(best_score, alpha), depth - reduction);
 
-			if (lmr_condition(ss, &s, depth) && score > best_score)
+			if (reduction != 1 && score > best_score)
 				score = -search_rec(ss, -(MAX(best_score, alpha) + 1), -MAX(best_score, alpha), depth - 1);
 
 			// re-search fail-high nodes
@@ -570,7 +575,7 @@ static void
 record_move(struct search_state *ss, move m)
 {
 	ss->played_moves[ss->ply - 1] = m;
-	ss->moved_pieces[ss->ply - 1] = ss->pos->by_square[m.from];
+	ss->moved_pieces[ss->ply - 1] = is_null(m) ? EMPTY : ss->pos->by_square[m.from];
 }
 
 constexpr int MAX_HISTORY = 10'000;
