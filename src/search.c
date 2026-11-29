@@ -60,9 +60,6 @@ tt_skip(tt_entry ent, int alpha, int beta)
 	return false;
 }
 
-static void record_move(struct search_state *ss, move m);
-static void update_histories(struct search_state *ss, selector *s, move best_move, enum bound_type bound, unsigned depth);
-
 static const int PIECE_VALUE[NUM_PIECE_TYPES] =
 {
 	[NONE]   = PARAMETER(delta_none),
@@ -125,7 +122,6 @@ qsearch_rec(struct search_state *ss, int alpha, int beta, unsigned depth)
 		if (!in_check(pos) && stand_pat + PIECE_VALUE[ptype_of(pos->by_square[m.to])] + PARAMETER(delta_small) < alpha)
 			continue;
 
-		record_move(ss, m);
 		do_move(pos, m, &sf);
 
 		if (is_repetition(pos))
@@ -172,6 +168,9 @@ qsearch_rec(struct search_state *ss, int alpha, int beta, unsigned depth)
 	return best_score;
 }
 
+static void record_move(struct search_state *ss, move m);
+static void update_histories(struct search_state *ss, selector *s, move best_move, enum bound_type bound, unsigned depth);
+
 static unsigned LMR_REDUCTION[MAX_PLY][MAX_MOVES];
 
 static bool
@@ -184,7 +183,7 @@ static bool
 lmr_condition(const struct search_state *ss, const selector *s, move m, unsigned depth)
 {
 	return
-		depth < 3 &&
+		depth >= 3 &&
 		s->selected >= 3 &&
 		!in_check(ss->pos) &&
 		!gives_check(ss->pos, m);
