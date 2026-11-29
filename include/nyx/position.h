@@ -48,6 +48,7 @@ bool is_legal(const position *pos, move m);
 bool is_pseudo_legal(const position *pos, move m);
 bool is_capture(const position *pos, move m);
 bool in_check(const position *pos);
+bool gives_check(const position *pos, move m);
 
 void finalize_position(position *p);
 

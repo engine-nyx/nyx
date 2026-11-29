@@ -196,21 +196,23 @@ update_check_squares(position *p)
 	p->sf->check_squares[KING]   = EMPTYBB;
 }
 
-static bool
-gives_check(const position *p, move m)
+bool
+gives_check(const position *pos, move m)
 {
 	color them;
 	bitboard occ, ksq, attacks;
 
-	them = other_color(p->stm);
-	ksq = king_square(p, them);
+	them = other_color(pos->stm);
+	ksq = king_square(pos, them);
+
+	assert(pos->by_square[m.from] != EMPTY);
 
 	// direct check
-	if (p->sf->check_squares[ptype_of(p->by_square[m.from])] & bbsq(m.to))
+	if (pos->sf->check_squares[ptype_of(pos->by_square[m.from])] & bbsq(m.to))
 		return true;
 
 	// discovered check
-	if (p->sf->blockers[them] & bbsq(m.from))
+	if (pos->sf->blockers[them] & bbsq(m.from))
 		return !(dia_straight_lut[m.from][m.to] & bbsq(ksq)) || m.type == CASTLING;
 
 	switch (m.type)
@@ -219,23 +221,23 @@ gives_check(const position *p, move m)
 		return false;
 
 	case PROMOTION:
-		attacks = attacks_piece(promtype_of(m), m.to, p->by_ptype[ALL] ^ bbsq(m.from));
-		return attacks & bbsq(king_square(p, them));
+		attacks = attacks_piece(promtype_of(m), m.to, pos->by_ptype[ALL] ^ bbsq(m.from));
+		return attacks & bbsq(king_square(pos, them));
 
 	case EN_PASSANT:
-		occ = p->by_ptype[ALL];
+		occ = pos->by_ptype[ALL];
 		occ ^= bbsq(square_of(file_of(m.to), rank_of(m.from)));
 		occ ^= bbsq(m.from);
 		occ |= bbsq(m.to);
 
 		attacks = EMPTYBB;
-		attacks |= attacks_rook  (ksq, occ) & (p->by_ptype[QUEEN] | p->by_ptype[ROOK]);
-		attacks |= attacks_bishop(ksq, occ) & (p->by_ptype[QUEEN] | p->by_ptype[BISHOP]);
+		attacks |= attacks_rook  (ksq, occ) & (pos->by_ptype[QUEEN] | pos->by_ptype[ROOK]);
+		attacks |= attacks_bishop(ksq, occ) & (pos->by_ptype[QUEEN] | pos->by_ptype[BISHOP]);
 
-		return attacks & p->by_color[p->stm];
+		return attacks & pos->by_color[pos->stm];
 
 	case CASTLING:
-		return p->sf->check_squares[ROOK] &
+		return pos->sf->check_squares[ROOK] &
 			bbsq(square_of(m.from < m.to ? F1 : D1, rank_of(m.from)));
 	}
 
