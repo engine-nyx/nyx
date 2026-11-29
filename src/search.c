@@ -231,6 +231,7 @@ search_rec(struct search_state *ss, int alpha, int beta, unsigned depth)
 	unsigned reduction;
 
 	assert(alpha < beta);
+	assert(depth < MAX_PLY);
 
 	alpha = MAX(alpha, -MATE_IN(ss->ply));
 	beta  = MIN(beta,  +MATE_IN(ss->ply + 1));
@@ -285,7 +286,8 @@ search_rec(struct search_state *ss, int alpha, int beta, unsigned depth)
 			break;
 		}
 
-		reduction = 1 + (lmr_condition(ss, &s, m, depth) ? MIN(depth, LMR_REDUCTION[depth][s.selected]) : 0);
+		reduction = 1 + (lmr_condition(ss, &s, m, depth) ? LMR_REDUCTION[depth][s.selected] : 0);
+		reduction = MIN(reduction, depth);
 		assert(reduction);
 		if (!first_move && fp_condition(ss, stand_pat, MAX(best_score, alpha), m, depth - reduction))
 			continue;
@@ -367,6 +369,7 @@ pvsearch_rec(struct search_state *ss, int alpha, int beta, unsigned depth)
 	unsigned reduction;
 
 	assert(alpha < beta);
+	assert(depth < MAX_PLY);
 
 	alpha = MAX(alpha, -MATE_IN(ss->ply));
 	beta  = MIN(beta,  +MATE_IN(ss->ply + 1));
@@ -397,7 +400,8 @@ pvsearch_rec(struct search_state *ss, int alpha, int beta, unsigned depth)
 			break;
 		}
 
-		reduction = 1 + (lmr_condition(ss, &s, m, depth) ? MIN(depth, LMR_REDUCTION[depth][s.selected]) : 0);
+		reduction = 1 + (lmr_condition(ss, &s, m, depth) ? LMR_REDUCTION[depth][s.selected] : 0);
+		reduction = MIN(reduction, depth);
 		assert(reduction);
 
 		record_move(ss, m);
