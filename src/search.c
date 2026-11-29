@@ -157,7 +157,7 @@ qsearch_rec(struct search_state *ss, int alpha, int beta, unsigned depth)
 			best_score = -MATE_IN(ss->ply);
 	}
 
-	store(ss->tt, pos->key, (tt_entry)
+	if (!((time_manager *) ss->tm)->has_expired) store(ss->tt, pos->key, (tt_entry)
 	{
 		.best_move=best_move,
 		.score=adjust_mate_score(best_score, -ss->ply),
