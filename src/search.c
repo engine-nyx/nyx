@@ -242,7 +242,7 @@ search_rec(struct search_state *ss, int alpha, int beta, unsigned depth)
 	int score, best_score, stand_pat;
 	state_frame sf;
 	tt_entry ent;
-	bool first_move, search_move;
+	bool first_move, skip_move;
 	unsigned reduction;
 
 	assert(alpha < beta);
@@ -305,10 +305,10 @@ search_rec(struct search_state *ss, int alpha, int beta, unsigned depth)
 		reduction = MIN(reduction, depth);
 		assert(reduction);
 
-		search_move = first_move;
-		search_move |= !fp_condition(ss, stand_pat, MAX(best_score, alpha), m, depth - reduction);
-		search_move |= !lmp_condition(ss, &s, m, depth);
-		if (!search_move) continue;
+		skip_move =
+			fp_condition(ss, stand_pat, MAX(best_score, alpha), m, depth - reduction) ||
+			lmp_condition(ss, &s, m, depth);
+		if (!first_move && skip_move) continue;
 
 		record_move(ss, m);
 		do_move(pos, m, &sf);
