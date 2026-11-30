@@ -27,7 +27,7 @@ LDLIBS  ?=
 
 PROJ_CFLAGS  := -std=c23 -Wall -Wextra -Wpedantic -Wshadow -Werror -Iinclude --embed-dir=. -MMD -MP
 PROJ_LDFLAGS :=
-PROJ_LDLIBS  := -lm
+PROJ_LDLIBS  := -lc -lm
 
 ALL_CFLAGS  = $(PROJ_CFLAGS) $(CFLAGS)
 ALL_LDFLAGS = $(PROJ_LDFLAGS) $(LDFLAGS)
