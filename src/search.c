@@ -186,6 +186,22 @@ lmr_condition(const struct search_state *ss, const selector *s, move m, unsigned
 		depth >= 3 &&
 		s->selected >= 3 &&
 		!in_check(ss->pos) &&
+		// TODO: try !is_capture(ss->pos, m) &&
+		!gives_check(ss->pos, m);
+}
+
+static bool
+lmp_condition(const struct search_state *ss, const selector *s, move m, unsigned depth)
+{
+	unsigned threshold;
+
+	threshold = PARAMETER(lmp_threshold_a) * (depth * depth) + PARAMETER(lmp_threshold_b);
+
+	return
+		ss->ply > 1 &&  // no root node
+		!in_check(ss->pos) &&
+		s->selected >= threshold &&
+		!is_capture(ss->pos, m) &&
 		!gives_check(ss->pos, m);
 }
 
@@ -226,7 +242,7 @@ search_rec(struct search_state *ss, int alpha, int beta, unsigned depth)
 	int score, best_score, stand_pat;
 	state_frame sf;
 	tt_entry ent;
-	bool first_move;
+	bool first_move, search_move;
 	unsigned reduction;
 
 	assert(alpha < beta);
@@ -288,8 +304,11 @@ search_rec(struct search_state *ss, int alpha, int beta, unsigned depth)
 		reduction = 1 + (lmr_condition(ss, &s, m, depth) ? LMR_REDUCTION[depth][s.selected] : 0);
 		reduction = MIN(reduction, depth);
 		assert(reduction);
-		if (!first_move && fp_condition(ss, stand_pat, MAX(best_score, alpha), m, depth - reduction))
-			continue;
+
+		search_move = first_move;
+		search_move |= !fp_condition(ss, stand_pat, MAX(best_score, alpha), m, depth - reduction);
+		search_move |= !lmp_condition(ss, &s, m, depth);
+		if (!search_move) continue;
 
 		record_move(ss, m);
 		do_move(pos, m, &sf);
