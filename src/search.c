@@ -198,7 +198,6 @@ lmp_condition(const struct search_state *ss, const selector *s, move m, unsigned
 	threshold = PARAMETER(lmp_threshold_a) * (depth * depth) + PARAMETER(lmp_threshold_b);
 
 	return
-		ss->ply > 1 &&  // no root node
 		!in_check(ss->pos) &&
 		s->selected >= threshold &&
 		!is_capture(ss->pos, m) &&
