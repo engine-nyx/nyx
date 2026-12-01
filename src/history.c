@@ -1,3 +1,6 @@
+// Copyright (c) 2026 Kilian Chung
+// SPDX-License-Identifier: NLPL
+
 #include <nyx/history.h>
 #include <nyx/position.h>
 #include <nyx/search.h>

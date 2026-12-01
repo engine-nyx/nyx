@@ -1,3 +1,6 @@
+// Copyright (c) 2026 Kilian Chung
+// SPDX-License-Identifier: NLPL
+
 #ifndef NYX_HISTORY_H
 #define NYX_HISTORY_H
 
