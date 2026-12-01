@@ -126,6 +126,14 @@ constexpr move NULL_MOVE = {};
 static inline bool
 is_null(move m) { return !(m.from || m.to); }
 
+enum bound_type
+{
+	INVALID,
+	EXACT,
+	UPPER,
+	LOWER,
+};
+
 constexpr int oo = 0x7FFF;
 
 typedef u64f millis;

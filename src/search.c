@@ -6,6 +6,7 @@
 #include <math.h>
 #include <nyx/evaluation.h>
 #include <nyx/generation.h>
+#include <nyx/history.h>
 #include <nyx/position.h>
 #include <nyx/search.h>
 #include <nyx/selection.h>
@@ -168,9 +169,6 @@ qsearch_rec(struct search_state *ss, int alpha, int beta, unsigned depth)
 	return best_score;
 }
 
-static void record_move(struct search_state *ss, move m);
-static void update_histories(struct search_state *ss, selector *s, move best_move, enum bound_type bound, unsigned depth);
-
 static unsigned LMR_REDUCTION[MAX_PLY][MAX_MOVES];
 
 static bool
@@ -276,7 +274,7 @@ search_rec(struct search_state *ss, int alpha, int beta, unsigned depth)
 	if (nmp_condition(ss))
 	{
 		reduction = MIN(depth, PARAMETER(nmp_reduction));
-		record_move(ss, NULL_MOVE);
+		record_move(ss->rec, pos, NULL_MOVE, ss->ply - 1);
 		do_move(pos, NULL_MOVE, &sf);
 		score = -search_rec(ss, -beta, -(beta - 1), depth - reduction);
 		undo_move(pos, NULL_MOVE);
@@ -309,7 +307,7 @@ search_rec(struct search_state *ss, int alpha, int beta, unsigned depth)
 			lmp_condition(ss, &s, m, depth);
 		if (!first_move && skip_move) continue;
 
-		record_move(ss, m);
+		record_move(ss->rec, pos, m, ss->ply - 1);
 		do_move(pos, m, &sf);
 
 		if (is_repetition(pos))
@@ -350,10 +348,10 @@ search_rec(struct search_state *ss, int alpha, int beta, unsigned depth)
 	}
 	else
 	{
-		update_histories(ss, &s, best_move,
+		update_histories(ss->hist, pos, ss->rec, best_move,
 			best_score >= beta  ? LOWER :
 			best_score <= alpha ? UPPER :
-			EXACT, depth);
+			EXACT, depth, ss->ply);
 	}
 
 	if (!((time_manager *) ss->tm)->has_expired) store(ss->tt, pos->key, (tt_entry)
@@ -421,7 +419,7 @@ pvsearch_rec(struct search_state *ss, int alpha, int beta, unsigned depth)
 		reduction = MIN(reduction, depth);
 		assert(reduction);
 
-		record_move(ss, m);
+		record_move(ss->rec, pos, m, ss->ply - 1);
 		do_move(pos, m, &sf);
 
 		if (is_repetition(pos))
@@ -469,10 +467,10 @@ pvsearch_rec(struct search_state *ss, int alpha, int beta, unsigned depth)
 	}
 	else
 	{
-		update_histories(ss, &s, best_move,
+		update_histories(ss->hist, pos, ss->rec, best_move,
 			best_score >= beta  ? LOWER :
 			best_score <= alpha ? UPPER :
-			EXACT, depth);
+			EXACT, depth, ss->ply);
 	}
 
 	if (!((time_manager *) ss->tm)->has_expired) store(ss->tt, pos->key, (tt_entry)
@@ -590,75 +588,6 @@ struct search_result
 search_uci(position *pos, limit lim, transposition_table *tt)
 {
 	return search_internal(pos, lim, tt, true);
-}
-
-static void
-record_move(struct search_state *ss, move m)
-{
-	ss->played_moves[ss->ply - 1] = m;
-	ss->moved_pieces[ss->ply - 1] = is_null(m) ? EMPTY : ss->pos->by_square[m.from];
-}
-
-constexpr int MAX_HISTORY = 10'000;
-
-static void
-gravity_update(i16 *value, int bonus)
-{
-	*value += bonus - (((*value) * abs(bonus)) / MAX_HISTORY);
-}
-
-static void
-update_continuations(struct search_state *ss, move m, int bonus)
-{
-	usize ply;
-	ptype pt;
-	pctype moved_piece;
-	move played_move;
-
-	pt = ptype_of(ss->pos->by_square[m.from]);
-
-	for (ply = 1; ply <= MAX_CONTINUATION && ply <= ss->ply; ++ply)
-	{
-		moved_piece = ss->moved_pieces[ss->ply - ply];
-		played_move = ss->played_moves[ss->ply - ply];
-		gravity_update(&ss->hist->continuation[ply][moved_piece][played_move.to][pt][m.to], bonus);
-	}
-}
-
-static void
-update_histories(struct search_state *ss, selector *s, move best_move, enum bound_type bound, unsigned depth)
-{
-	move m;
-	int bonus_abs, bonus;
-	usize i;
-	pctype pc, capture;
-
-	bonus_abs = MIN(MAX(((int) (depth * depth)), -MAX_HISTORY), +MAX_HISTORY);
-
-	if (bound == LOWER)
-	{
-		if (is_capture(ss->pos, best_move))
-		{
-			for (i = 0; i < s->current; ++i)
-			{
-				m = s->sms[i].m;
-				pc = ss->pos->by_square[m.from];
-				capture = ss->pos->by_square[m.to];
-				bonus = m.raw == best_move.raw ? +bonus_abs : -bonus_abs;
-				gravity_update(&ss->hist->capture[pc][m.to][ptype_of(capture)], bonus);
-			}
-		}
-		else // quiet
-		{
-			for (i = s->num_captures; i < s->current; ++i)
-			{
-				m = s->sms[i].m;
-				bonus = m.raw == best_move.raw ? +bonus_abs : -bonus_abs;
-				gravity_update(&ss->hist->main[ss->pos->stm][m.from][m.to], bonus);
-				update_continuations(ss, m, bonus);
-			}
-		}
-	}
 }
 
 void

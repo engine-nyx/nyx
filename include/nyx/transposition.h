@@ -7,14 +7,6 @@
 #include <nyx/int.h>
 #include <nyx/types.h>
 
-enum bound_type
-{
-	INVALID,
-	EXACT,
-	UPPER,
-	LOWER,
-};
-
 typedef struct
 {
 	i16 score;

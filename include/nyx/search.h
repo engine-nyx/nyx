@@ -4,6 +4,7 @@
 #ifndef NYX_SEARCH_H
 #define NYX_SEARCH_H
 
+#include <nyx/history.h>
 #include <nyx/position.h>
 #include <nyx/transposition.h>
 #include <nyx/types.h>
@@ -50,14 +51,6 @@ struct search_result
 	int score;
 };
 
-constexpr usize MAX_CONTINUATION = 8;
-struct histories
-{
-	i16 main[NUM_COLORS][NUM_SQUARES][NUM_SQUARES];
-	i16 continuation[MAX_CONTINUATION + 1][NUM_PIECE_COLORED_TYPES][NUM_SQUARES][NUM_PIECE_TYPES][NUM_SQUARES];
-	i16 capture[NUM_PIECE_COLORED_TYPES][NUM_SQUARES][NUM_PIECE_TYPES];
-};
-
 struct search_state
 {
 	node_count nodes, qnodes;
@@ -71,6 +64,7 @@ struct search_state
 	move pv[MAX_PLY][MAX_PLY + 1];
 	move played_moves[MAX_PLY];
 	pctype moved_pieces[MAX_PLY];
+	struct records rec[MAX_PLY];
 };
 
 constexpr int MATE_IN_ZERO = oo - 1;
