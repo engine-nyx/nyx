@@ -555,6 +555,9 @@ search_internal(position *pos, limit lim, transposition_table *tt, bool info_pri
 	score = 0;
 	for (ss->depth = 0; !tm_soft_expired(tm, ss) && ss->depth <= mate_score_distance(score) + 1; ++ss->depth)
 	{
+		// clear first records
+		ss->rec[0].num_captures = ss->rec[0].num_quiets = 0;
+
 		score = pvsearch_rec(ss, -oo, oo, ss->depth);
 
 		// do not use partial search results
