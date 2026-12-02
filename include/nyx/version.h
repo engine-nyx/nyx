@@ -3,6 +3,6 @@
 #ifndef NYX_VERSION_H
 #define NYX_VERSION_H
 
-#define NYX_VERSION "0.6.4"
+#define NYX_VERSION "0.6.5"
 
 #endif // NYX_VERSION_H
