@@ -184,7 +184,6 @@ lmr_condition(const struct search_state *ss, const selector *s, move m, unsigned
 		depth >= 3 &&
 		s->selected >= 3 &&
 		!in_check(ss->pos) &&
-		// TODO: try !is_capture(ss->pos, m) &&
 		!gives_check(ss->pos, m);
 }
 
@@ -196,6 +195,7 @@ lmp_condition(const struct search_state *ss, const selector *s, move m, unsigned
 	threshold = PARAMETER(lmp_threshold_a) * (depth * depth) + PARAMETER(lmp_threshold_b);
 
 	return
+		false &&
 		!in_check(ss->pos) &&
 		s->selected >= threshold &&
 		!is_capture(ss->pos, m) &&
