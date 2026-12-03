@@ -58,3 +58,11 @@ do
     printf ' %s/%s.param' "$PARAM_DIR" "$name"
 done
 printf '\n'
+
+# Emit an empty rule for every parameter, like -MP does for headers, so a
+# deleted parameter file does not make the build fail with "No rule to make
+# target".
+for name in $names
+do
+    printf '%s/%s.param:\n' "$PARAM_DIR" "$name"
+done
