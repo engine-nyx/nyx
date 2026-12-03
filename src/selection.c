@@ -140,8 +140,6 @@ next_move(selector *s)
 	return s->sms[s->current++].m;
 }
 
-static bool see_ge(const position *pos, move m, int ge);
-
 static bool
 has_good_captures(selector *s)
 {
@@ -247,22 +245,36 @@ move
 select(selector *s)
 {
 	move m;
+	bool tt_stage, duplicate_tt_move, skip_move;
+
+	// query stage before calling `pseudo_select', which increments stage
+	tt_stage =
+		s->stage == STAGE_TT_EVASIONS ||
+		s->stage == STAGE_TT_MAIN ||
+		s->stage == STAGE_TT_QUIESCE;
 
 	m = pseudo_select(s);
-	if (is_null(m) || is_legal(s->ss->pos, m))
-	{
-		if (!is_null(m))
-			++s->selected;
-		return m;
-	}
-	return select(s);
+
+	duplicate_tt_move =
+		tt_stage &&
+		!is_null(m) &&
+		m.raw != s->tt.raw;
+
+	skip_move = duplicate_tt_move;
+	skip_move |= !is_null(m) && !is_legal(s->ss->pos, m);
+
+	if (skip_move) return select(s);
+
+	if (!is_null(m))
+		++s->selected;
+	return m;
 }
 
 selector
 selector_of(const struct search_state *ss, move tt, enum search_stage stage)
 {
 	selector s;
-	bool tt_is_quiesce;
+	bool tt_is_quiesce, skip_tt;
 
 	s = (selector)
 	{
@@ -285,77 +297,16 @@ selector_of(const struct search_state *ss, move tt, enum search_stage stage)
 		tt.type == EN_PASSANT ||
 		tt.type == PROMOTION;
 
-	if (is_null(tt) || !is_pseudo_legal(ss->pos, tt)) ++s.stage;
-	else if (stage == QUIESCENCE && !tt_is_quiesce) ++s.stage;
+	skip_tt =
+		is_null(tt) ||
+		!is_pseudo_legal(ss->pos, tt) ||
+		(stage == QUIESCENCE && !tt_is_quiesce);
+
+	if (skip_tt)
+	{
+		++s.stage;
+		s.tt = NULL_MOVE;
+	}
 
 	return s;
-}
-
-static bitboard
-lowest_piece_bb(const position *pos, bitboard bb)
-{
-	ptype pt;
-	bitboard subset;
-
-	for (pt = PAWN; pt <= KING; ++pt)
-	{
-		subset = bb & pos->by_ptype[pt];
-		if (subset)
-			return subset & -subset;
-	}
-
-	return EMPTYBB;
-}
-
-static bool
-see_ge(const position *pos, move m, int ge)
-{
-	int value;
-	bitboard attackers, attackers_stm, occ, from_bb;
-	color stm;
-	ptype pt;
-
-	if (m.type != NORMAL) return 0 >= ge;
-	value = PIECE_VALUE[ptype_of(pos->by_square[m.to])] - ge;
-	if (value < 0) return false;
-	value = PIECE_VALUE[ptype_of(pos->by_square[m.from])] - value;
-	if (value <= 0) return true;
-
-	occ = pos->by_ptype[ALL] ^ bbsq(m.from) ^ bbsq(m.to);
-	stm = other_color(pos->stm);
-
-	for (attackers = attackers_explicit(pos, m.to, occ) & occ; (attackers_stm = attackers & pos->by_color[stm]); stm = other_color(stm))
-	{
-		// filter out pinned pieces as long as there are pinners
-		if (pos->sf->pinners[other_color(stm)] & occ)
-		{
-			attackers_stm &= ~pos->sf->blockers[stm];
-			if (!attackers_stm) break;
-		}
-
-		from_bb = lowest_piece_bb(pos, attackers_stm);
-		pt = ptype_of(pos->by_square[lsb(from_bb)]);
-		value = PIECE_VALUE[pt] - value;
-		if (value < (int) (stm == pos->stm))
-			return stm == pos->stm;
-
-		occ &= ~from_bb;
-
-		// reveal xray attacks
-		switch (pt)
-		{
-		case PAWN   : attackers |=  attacks_piece(BISHOP, m.to, occ) & (pos->by_ptype[BISHOP] | pos->by_ptype[QUEEN]); break;
-		case KNIGHT : break;
-		case BISHOP : attackers |=  attacks_piece(BISHOP, m.to, occ) & (pos->by_ptype[BISHOP] | pos->by_ptype[QUEEN]); break;
-		case ROOK   : attackers |=  attacks_piece(ROOK  , m.to, occ) & (pos->by_ptype[ROOK]   | pos->by_ptype[QUEEN]); break;
-		case QUEEN  : attackers |= (attacks_piece(BISHOP, m.to, occ) & pos->by_ptype[BISHOP]) | (attacks_piece(ROOK, m.to, occ) & pos->by_ptype[ROOK]); break;
-		case KING   : return (bool) (attackers & ~pos->by_color[stm]) == (stm == pos->stm);
-		default     : assert(false);
-		}
-		attackers &= occ;
-	}
-
-	// return true if it's the enemy's turn but they don't have any more defenders;
-	// return false otherwise.
-	return stm != pos->stm;
 }

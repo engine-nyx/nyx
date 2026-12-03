@@ -44,6 +44,7 @@ void undo_move(position *p, move m);
 
 square king_square(const position *pos, color c);
 
+bool see_ge(const position *pos, move m, int ge);
 bool is_legal(const position *pos, move m);
 bool is_pseudo_legal(const position *pos, move m);
 bool is_capture(const position *pos, move m);

@@ -507,6 +507,75 @@ is_pseudo_legal(const position *pos, move m)
 	return true;
 }
 
+static bitboard
+lowest_piece_bb(const position *pos, bitboard bb)
+{
+	ptype pt;
+	bitboard subset;
+
+	for (pt = PAWN; pt <= KING; ++pt)
+	{
+		subset = bb & pos->by_ptype[pt];
+		if (subset)
+			return subset & -subset;
+	}
+
+	return EMPTYBB;
+}
+
+bool
+see_ge(const position *pos, move m, int ge)
+{
+	int value;
+	bitboard attackers, attackers_stm, occ, from_bb;
+	color stm;
+	ptype pt;
+
+	if (m.type != NORMAL) return 0 >= ge;
+	value = PIECE_VALUE[ptype_of(pos->by_square[m.to])] - ge;  // TODO: this piece table queried is PCTYPE indexed instead of PTYPE; Fix later
+	if (value < 0) return false;
+	value = PIECE_VALUE[ptype_of(pos->by_square[m.from])] - value;
+	if (value <= 0) return true;
+
+	occ = pos->by_ptype[ALL] ^ bbsq(m.from) ^ bbsq(m.to);
+	stm = other_color(pos->stm);
+
+	for (attackers = attackers_explicit(pos, m.to, occ) & occ; (attackers_stm = attackers & pos->by_color[stm]); stm = other_color(stm))
+	{
+		// filter out pinned pieces as long as there are pinners
+		if (pos->sf->pinners[other_color(stm)] & occ)
+		{
+			attackers_stm &= ~pos->sf->blockers[stm];
+			if (!attackers_stm) break;
+		}
+
+		from_bb = lowest_piece_bb(pos, attackers_stm);
+		pt = ptype_of(pos->by_square[lsb(from_bb)]);
+		value = PIECE_VALUE[pt] - value;
+		if (value < (int) (stm == pos->stm))
+			return stm == pos->stm;
+
+		occ &= ~from_bb;
+
+		// reveal xray attacks
+		switch (pt)
+		{
+		case PAWN   : attackers |=  attacks_piece(BISHOP, m.to, occ) & (pos->by_ptype[BISHOP] | pos->by_ptype[QUEEN]); break;
+		case KNIGHT : break;
+		case BISHOP : attackers |=  attacks_piece(BISHOP, m.to, occ) & (pos->by_ptype[BISHOP] | pos->by_ptype[QUEEN]); break;
+		case ROOK   : attackers |=  attacks_piece(ROOK  , m.to, occ) & (pos->by_ptype[ROOK]   | pos->by_ptype[QUEEN]); break;
+		case QUEEN  : attackers |= (attacks_piece(BISHOP, m.to, occ) & pos->by_ptype[BISHOP]) | (attacks_piece(ROOK, m.to, occ) & pos->by_ptype[ROOK]); break;
+		case KING   : return (bool) (attackers & ~pos->by_color[stm]) == (stm == pos->stm);
+		default     : assert(false);
+		}
+		attackers &= occ;
+	}
+
+	// return true if it's the enemy's turn but they don't have any more defenders;
+	// return false otherwise.
+	return stm != pos->stm;
+}
+
 bool
 is_repetition(const position *pos)
 {
