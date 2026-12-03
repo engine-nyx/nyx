@@ -279,6 +279,7 @@ zwsearch_rec(struct search_state *ss, int alpha, int beta, unsigned depth)
 	if (rfp_condition(ss, stand_pat, beta, depth))
 		return stand_pat;
 
+	assert(alpha + 1 == beta);
 	orig_alpha = alpha;
 	orig_beta = beta;
 
@@ -351,9 +352,8 @@ zwsearch_rec(struct search_state *ss, int alpha, int beta, unsigned depth)
 
 			if (score > alpha)
 			{
-				alpha = score;
-				if (alpha >= beta)
-					break;
+				assert(score >= beta);
+				break;
 			}
 		}
 	}
