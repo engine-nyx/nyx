@@ -71,8 +71,34 @@ static const int PIECE_VALUE[NUM_PIECE_TYPES] =
 	[QUEEN]  = PARAMETER(delta_queen),
 };
 
+static bool
+rdp_condition(const position *pos, int eval, int alpha)
+{
+	return
+		!in_check(pos) &&
+		eval < alpha - PARAMETER(delta_big);
+}
+
+static bool
+dp_condition(const position *pos, int eval, int alpha, move m)
+{
+	return
+		!in_check(pos) &&
+		eval + PIECE_VALUE[ptype_of(pos->by_square[m.to])] + PARAMETER(delta_small) < alpha;
+}
+
+static bool
+qseep_condition(const position *pos, move m)
+{
+	return
+		false &&
+		!in_check(pos) &&
+		!gives_check(pos, m) &&
+		!see_ge(pos, m, PARAMETER(qseep_threshold));
+}
+
 static int
-qsearch_rec(struct search_state *ss, int alpha, int beta, unsigned depth)
+qsearch_rec(struct search_state *ss, int alpha, int beta)
 {
 	int orig_alpha, orig_beta;
 	position *pos;
@@ -103,7 +129,7 @@ qsearch_rec(struct search_state *ss, int alpha, int beta, unsigned depth)
 	if (best_score >= beta)
 		return best_score;
 
-	if (!in_check(pos) && best_score < alpha - PARAMETER(delta_big))
+	if (rdp_condition(pos, best_score, alpha))
 		return alpha;
 
 	orig_alpha = alpha;
@@ -112,7 +138,7 @@ qsearch_rec(struct search_state *ss, int alpha, int beta, unsigned depth)
 	++ss->ply;
 	++ss->nodes;
 	++ss->qnodes;
-	ss->qsearch_max = MAX(ss->qsearch_max, depth);
+	ss->seldepth = MAX(ss->seldepth, ss->ply);
 
 	s = selector_of(ss, ent.bound == INVALID ? NULL_MOVE : ent.best_move, QUIESCENCE);
 
@@ -124,7 +150,7 @@ qsearch_rec(struct search_state *ss, int alpha, int beta, unsigned depth)
 			break;
 		}
 
-		if (!in_check(pos) && stand_pat + PIECE_VALUE[ptype_of(pos->by_square[m.to])] + PARAMETER(delta_small) < alpha)
+		if (dp_condition(pos, stand_pat, alpha, m) || qseep_condition(pos, m))
 			continue;
 
 		do_move(pos, m, &sf);
@@ -135,7 +161,7 @@ qsearch_rec(struct search_state *ss, int alpha, int beta, unsigned depth)
 		}
 		else
 		{
-			score = -qsearch_rec(ss, -beta, -alpha, depth + 1);
+			score = -qsearch_rec(ss, -beta, -alpha);
 		}
 
 		undo_move(pos, m);
@@ -240,6 +266,20 @@ fp_condition(const struct search_state *ss, int eval, int alpha, move m, unsigne
 		!gives_check(ss->pos, m);
 }
 
+static bool
+seep_condition(const position *pos, move m, unsigned depth)
+{
+	int threshold;
+
+	threshold = PARAMETER(seep_threshold_a) * depth + PARAMETER(seep_threshold_b);
+
+	return
+		depth <= 6 &&
+		!in_check(pos) &&
+		!gives_check(pos, m) &&
+		!see_ge(pos, m, threshold);
+}
+
 static int
 zwsearch_rec(struct search_state *ss, int alpha, int beta, unsigned depth)
 {
@@ -273,7 +313,7 @@ zwsearch_rec(struct search_state *ss, int alpha, int beta, unsigned depth)
 	}
 
 	if (!depth)
-		return qsearch_rec(ss, alpha, beta, depth + 1);
+		return qsearch_rec(ss, alpha, beta);
 
 	stand_pat = evaluate(pos);
 	if (rfp_condition(ss, stand_pat, beta, depth))
@@ -319,7 +359,8 @@ zwsearch_rec(struct search_state *ss, int alpha, int beta, unsigned depth)
 
 		skip_move =
 			fp_condition(ss, stand_pat, alpha, m, depth - reduction) ||
-			lmp_condition(ss, &s, m, depth);
+			lmp_condition(ss, &s, m, depth) ||
+			seep_condition(pos, m, depth);
 		if (!first_move && skip_move) continue;
 
 		record_move(ss->rec, pos, m, ss->ply - 1);
@@ -416,7 +457,7 @@ pvsearch_rec(struct search_state *ss, int alpha, int beta, unsigned depth)
 	ent = probe(ss->tt, pos->key);
 
 	if (!depth)
-		return qsearch_rec(ss, alpha, beta, depth + 1);
+		return qsearch_rec(ss, alpha, beta);
 
 	orig_alpha = alpha;
 	orig_beta = beta;
@@ -545,7 +586,7 @@ uci_info(struct search_state *ss, int score, time_manager *tm)
 		"time %" PRIuFAST64 " "
 		"pv",
 		ss->depth,
-		ss->depth + ss->qsearch_max,
+		ss->seldepth,
 		score_metric,
 		score_value,
 		ss->nodes,
