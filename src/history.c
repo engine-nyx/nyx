@@ -87,7 +87,7 @@ update_histories(struct histories *hist, const position *pos, const struct recor
 				m = rec[ply].quiets[i];
 				bonus = m.raw == best_move.raw ? +bonus_abs : -bonus_abs;
 				gravity_update(&hist->main[pos->stm][m.from][m.to], bonus);
-				update_continuations(hist, pos, rec, best_move, bonus, ply);
+				update_continuations(hist, pos, rec, m, bonus, ply);
 			}
 		}
 	}

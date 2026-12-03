@@ -62,8 +62,6 @@ struct search_state
 
 	struct histories *hist;
 	move pv[MAX_PLY][MAX_PLY + 1];
-	move played_moves[MAX_PLY];
-	pctype moved_pieces[MAX_PLY];
 	struct records rec[MAX_PLY];
 };
 
