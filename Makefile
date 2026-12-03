@@ -23,11 +23,11 @@ PARAM_FLAGS := $(foreach f,$(PARAMS),-DNYX_PARAMETER_$(basename $(notdir $(f)))=
 
 CFLAGS  ?= -flto=auto -O3
 LDFLAGS ?= -flto=auto
-LDLIBS  ?=
+LDLIBS  ?= -lc -lm
 
 PROJ_CFLAGS  := -std=c23 -Wall -Wextra -Wpedantic -Wshadow -Werror -Iinclude --embed-dir=. -MMD -MP
 PROJ_LDFLAGS :=
-PROJ_LDLIBS  := -lc -lm
+PROJ_LDLIBS  :=
 
 ALL_CFLAGS  = $(PROJ_CFLAGS) $(CFLAGS)
 ALL_LDFLAGS = $(PROJ_LDFLAGS) $(LDFLAGS)
