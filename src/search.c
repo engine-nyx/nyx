@@ -91,7 +91,6 @@ static bool
 qseep_condition(const position *pos, move m)
 {
 	return
-		false &&
 		!in_check(pos) &&
 		!gives_check(pos, m) &&
 		!see_ge(pos, m, PARAMETER(qseep_threshold));
