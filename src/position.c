@@ -353,7 +353,7 @@ do_move(position *p, move m, state_frame *sf)
 
 	p->stm = them;
 	p->key ^= zobrist_stm;
-	++p->ply;
+	++p->ply; ++p->root_ply;
 
 	finalize_position(p);
 
@@ -371,7 +371,7 @@ finalize_position(position *p)
 void
 undo_move(position *p, move m)
 {
-	--p->ply;
+	--p->ply; --p->root_ply;
 	p->stm = other_color(p->stm);
 
 	if (!is_null(m))
@@ -421,7 +421,7 @@ do_null_move(position *pos, state_frame *sf)
 	}
 	pos->stm = other_color(pos->stm);
 	pos->key ^= zobrist_stm;
-	++pos->ply;
+	++pos->ply; ++pos->root_ply;
 	update_check_squares(pos);
 }
 

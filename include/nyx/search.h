@@ -54,14 +54,14 @@ struct search_result
 struct search_state
 {
 	node_count nodes, qnodes;
-	unsigned depth, seldepth, ply;
+	unsigned depth, seldepth;
 	void *tm;
 
 	transposition_table *tt;
 	position *pos;
 
 	struct histories *hist;
-	move pv[MAX_PLY][MAX_PLY + 1];
+	move pv[MAX_PLY + 1][MAX_PLY + 1];
 	struct records rec[MAX_PLY];
 };
 

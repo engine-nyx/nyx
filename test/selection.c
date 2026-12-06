@@ -44,7 +44,6 @@ select_first(const char *fen, move *ms, usize n)
 	{
 		.pos = &p,
 		.hist = &hist,
-		.ply = 0,
 	};
 
 	s = selector_of(&ss, NULL_MOVE, MAIN);
@@ -70,7 +69,6 @@ capture_selected_before_quiet(const char *fen, square from, square to)
 	{
 		.pos = &p,
 		.hist = &hist,
-		.ply = 0,
 	};
 
 	s = selector_of(&ss, NULL_MOVE, MAIN);

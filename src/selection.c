@@ -68,10 +68,10 @@ score_quiet(move m, const struct search_state *ss)
 	pt = ptype_of(ss->pos->by_square[m.from]);
 	us = color_of(ss->pos->by_square[m.from]);
 
-	for (ply = 1; ply <= MAX_CONTINUATION && ply < ss->ply; ++ply)
+	for (ply = 1; ply <= MAX_CONTINUATION && ply <= ss->pos->root_ply; ++ply)
 	{
 		score += ss->hist->continuation[ply]
-			[ss->rec[ss->ply - ply - 1].moved_piece][ss->rec[ss->ply - ply - 1].played_move.to]
+			[ss->rec[ss->pos->root_ply - ply].moved_piece][ss->rec[ss->pos->root_ply - ply].played_move.to]
 			[pt][m.to];
 	}
 	score += ss->hist->main[us][m.from][m.to];

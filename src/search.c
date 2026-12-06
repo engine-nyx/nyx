@@ -109,18 +109,19 @@ qsearch_rec(struct search_state *ss, int alpha, int beta)
 
 	assert(alpha < beta);
 
-	alpha = MAX(alpha, -MATE_IN(ss->ply));
-	beta  = MIN(beta,  +MATE_IN(ss->ply + 1));
+	pos = ss->pos;
+
+	alpha = MAX(alpha, -MATE_IN(pos->root_ply));
+	beta  = MIN(beta,  +MATE_IN(pos->root_ply + 1));
 	if (alpha >= beta)
 		return alpha;
 
-	pos = ss->pos;
 	ent = probe(ss->tt, pos->key);
 
-	if (ent.bound == LOWER) alpha = MAX(alpha, adjust_mate_score(ent.score, ss->ply));
-	if (ent.bound == UPPER) beta  = MIN(beta, adjust_mate_score(ent.score, ss->ply));
+	if (ent.bound == LOWER) alpha = MAX(alpha, adjust_mate_score(ent.score, pos->root_ply));
+	if (ent.bound == UPPER) beta  = MIN(beta, adjust_mate_score(ent.score, pos->root_ply));
 	if (tt_skip(ent, alpha, beta) || alpha >= beta)
-		return adjust_mate_score(ent.score, ss->ply);
+		return adjust_mate_score(ent.score, pos->root_ply);
 
 	stand_pat = evaluate(pos);
 	best_score = in_check(pos) ? -oo : stand_pat;
@@ -134,10 +135,9 @@ qsearch_rec(struct search_state *ss, int alpha, int beta)
 	orig_alpha = alpha;
 	orig_beta = beta;
 
-	++ss->ply;
 	++ss->nodes;
 	++ss->qnodes;
-	ss->seldepth = MAX(ss->seldepth, ss->ply);
+	ss->seldepth = MAX(ss->seldepth, pos->root_ply + 1);
 
 	s = selector_of(ss, ent.bound == INVALID ? NULL_MOVE : ent.best_move, QUIESCENCE);
 
@@ -179,20 +179,18 @@ qsearch_rec(struct search_state *ss, int alpha, int beta)
 		}
 	}
 
-	--ss->ply;
-
 	if (!s.selected)
 	{
 		best_move = NULL_MOVE;
 		if (in_check(pos))
-			best_score = -MATE_IN(ss->ply);
+			best_score = -MATE_IN(pos->root_ply);
 	}
 
 	store(ss->tt, pos->key, (tt_entry)
 	{
 		.depth=0,
 		.best_move=best_move,
-		.score=adjust_mate_score(best_score, -ss->ply),
+		.score=adjust_mate_score(best_score, -pos->root_ply),
 		.bound=
 		(
 			best_score >= orig_beta  ? LOWER :
@@ -280,7 +278,7 @@ seep_condition(const position *pos, move m, unsigned depth)
 }
 
 static bool
-histp_condition(const position *pos, move m, unsigned depth, struct histories *hist, struct records *rec, unsigned ply)
+hp_condition(const position *pos, move m, unsigned depth, struct histories *hist, struct records *rec, unsigned ply)
 {
 	int margin, score;
 	ptype pt;
@@ -289,8 +287,8 @@ histp_condition(const position *pos, move m, unsigned depth, struct histories *h
 	pt = ptype_of(pos->by_square[m.from]);
 
 	score = hist->main[pos->stm][m.from][m.to];
-	if (ply > 1) score += hist->continuation[1][rec[ply - 1].moved_piece][rec[ply - 1].played_move.to][pt][m.to];
-	if (ply > 2) score += hist->continuation[2][rec[ply - 2].moved_piece][rec[ply - 2].played_move.to][pt][m.to];
+	if (ply > 0) score += hist->continuation[1][rec[ply - 1].moved_piece][rec[ply - 1].played_move.to][pt][m.to];
+	if (ply > 1) score += hist->continuation[2][rec[ply - 2].moved_piece][rec[ply - 2].played_move.to][pt][m.to];
 
 	return
 		depth <= 4 &&
@@ -316,20 +314,21 @@ zwsearch_rec(struct search_state *ss, int alpha, int beta, unsigned depth)
 	assert(alpha + 1 == beta);
 	assert(depth < MAX_PLY);
 
-	alpha = MAX(alpha, -MATE_IN(ss->ply));
-	beta  = MIN(beta,  +MATE_IN(ss->ply + 1));
+	pos = ss->pos;
+
+	alpha = MAX(alpha, -MATE_IN(pos->root_ply));
+	beta  = MIN(beta,  +MATE_IN(pos->root_ply + 1));
 	if (alpha >= beta)
 		return alpha;
 
-	pos = ss->pos;
 	ent = probe(ss->tt, pos->key);
 
 	if (ent.depth >= depth)
 	{
-		if (ent.bound == LOWER) alpha = MAX(alpha, adjust_mate_score(ent.score, ss->ply));
-		if (ent.bound == UPPER) beta  = MIN(beta, adjust_mate_score(ent.score, ss->ply));
+		if (ent.bound == LOWER) alpha = MAX(alpha, adjust_mate_score(ent.score, pos->root_ply));
+		if (ent.bound == UPPER) beta  = MIN(beta, adjust_mate_score(ent.score, pos->root_ply));
 		if (tt_skip(ent, alpha, beta) || alpha >= beta)
-			return adjust_mate_score(ent.score, ss->ply);
+			return adjust_mate_score(ent.score, pos->root_ply);
 	}
 
 	if (!depth)
@@ -343,21 +342,17 @@ zwsearch_rec(struct search_state *ss, int alpha, int beta, unsigned depth)
 	orig_alpha = alpha;
 	orig_beta = beta;
 
-	++ss->ply;
 	++ss->nodes;
 
 	if (nmp_condition(pos))
 	{
 		reduction = MIN(depth, PARAMETER(nmp_reduction));
-		record_move(ss->rec, pos, NULL_MOVE, ss->ply - 1);
+		record_move(ss->rec, pos, NULL_MOVE, pos->root_ply);
 		do_move(pos, NULL_MOVE, &sf);
 		score = -zwsearch_rec(ss, -beta, -(beta - 1), depth - reduction);
 		undo_move(pos, NULL_MOVE);
 		if (score >= beta)
-		{
-			--ss->ply;
 			return score;
-		}
 	}
 
 	s = selector_of(ss, ent.bound == INVALID ? NULL_MOVE : ent.best_move, MAIN);
@@ -380,11 +375,11 @@ zwsearch_rec(struct search_state *ss, int alpha, int beta, unsigned depth)
 		skip_move =
 			fp_condition(pos, stand_pat, alpha, m, depth - reduction) ||
 			lmp_condition(pos, &s, m, depth) ||
-			histp_condition(pos, m, depth, ss->hist, ss->rec, ss->ply);
+			hp_condition(pos, m, depth, ss->hist, ss->rec, pos->root_ply) ||
 			seep_condition(pos, m, depth);
 		if (!first_move && skip_move) continue;
 
-		record_move(ss->rec, pos, m, ss->ply - 1);
+		record_move(ss->rec, pos, m, pos->root_ply);
 		do_move(pos, m, &sf);
 
 		if (is_repetition(pos))
@@ -420,26 +415,24 @@ zwsearch_rec(struct search_state *ss, int alpha, int beta, unsigned depth)
 		}
 	}
 
-	--ss->ply;
-
 	if (!s.selected)
 	{
 		best_move = NULL_MOVE;
-		best_score = in_check(pos) ? -MATE_IN(ss->ply) : DRAW;
+		best_score = in_check(pos) ? -MATE_IN(pos->root_ply) : DRAW;
 	}
 	else
 	{
 		update_histories(ss->hist, pos, ss->rec, best_move,
 			best_score >= orig_beta  ? LOWER :
 			best_score <= orig_alpha ? UPPER :
-			EXACT, depth, ss->ply);
+			EXACT, depth, pos->root_ply);
 	}
 
 	if (!((time_manager *) ss->tm)->has_expired) store(ss->tt, pos->key, (tt_entry)
 	{
 		.depth=(u8)depth,
 		.best_move=best_move,
-		.score=adjust_mate_score(best_score, -ss->ply),
+		.score=adjust_mate_score(best_score, -pos->root_ply),
 		.bound=
 		(
 			best_score >= orig_beta  ? LOWER :
@@ -469,12 +462,13 @@ pvsearch_rec(struct search_state *ss, int alpha, int beta, unsigned depth)
 	assert(alpha < beta);
 	assert(depth < MAX_PLY);
 
-	alpha = MAX(alpha, -MATE_IN(ss->ply));
-	beta  = MIN(beta,  +MATE_IN(ss->ply + 1));
+	pos = ss->pos;
+
+	alpha = MAX(alpha, -MATE_IN(pos->root_ply));
+	beta  = MIN(beta,  +MATE_IN(pos->root_ply + 1));
 	if (alpha >= beta)
 		return alpha;
 
-	pos = ss->pos;
 	ent = probe(ss->tt, pos->key);
 
 	if (!depth)
@@ -483,10 +477,9 @@ pvsearch_rec(struct search_state *ss, int alpha, int beta, unsigned depth)
 	orig_alpha = alpha;
 	orig_beta = beta;
 
-	++ss->ply;
 	++ss->nodes;
 
-	ss->pv[ss->ply][0] = NULL_MOVE;
+	ss->pv[pos->root_ply + 1][0] = NULL_MOVE;
 
 	s = selector_of(ss, ent.bound == INVALID ? NULL_MOVE : ent.best_move, MAIN);
 	best_score = -oo;
@@ -505,7 +498,7 @@ pvsearch_rec(struct search_state *ss, int alpha, int beta, unsigned depth)
 		reduction = MIN(reduction, depth);
 		assert(reduction);
 
-		record_move(ss->rec, pos, m, ss->ply - 1);
+		record_move(ss->rec, pos, m, pos->root_ply);
 		do_move(pos, m, &sf);
 
 		if (is_repetition(pos))
@@ -537,8 +530,8 @@ pvsearch_rec(struct search_state *ss, int alpha, int beta, unsigned depth)
 			best_score = score;
 			best_move = m;
 
-			ss->pv[ss->ply - 1][0] = m;
-			*movecpy(ss->pv[ss->ply - 1] + 1, ss->pv[ss->ply], depth) = NULL_MOVE;
+			ss->pv[pos->root_ply][0] = m;
+			*movecpy(ss->pv[pos->root_ply] + 1, ss->pv[pos->root_ply + 1], depth) = NULL_MOVE;
 
 			if (score > alpha)
 			{
@@ -549,26 +542,24 @@ pvsearch_rec(struct search_state *ss, int alpha, int beta, unsigned depth)
 		}
 	}
 
-	--ss->ply;
-
 	if (!s.selected)
 	{
 		best_move = NULL_MOVE;
-		best_score = in_check(pos) ? -MATE_IN(ss->ply) : DRAW;
+		best_score = in_check(pos) ? -MATE_IN(pos->root_ply) : DRAW;
 	}
 	else
 	{
 		update_histories(ss->hist, pos, ss->rec, best_move,
 			best_score >= orig_beta  ? LOWER :
 			best_score <= orig_alpha ? UPPER :
-			EXACT, depth, ss->ply);
+			EXACT, depth, pos->root_ply);
 	}
 
 	if (!((time_manager *) ss->tm)->has_expired) store(ss->tt, pos->key, (tt_entry)
 	{
 		.depth=(u8)depth,
 		.best_move=best_move,
-		.score=adjust_mate_score(best_score, -ss->ply),
+		.score=adjust_mate_score(best_score, -pos->root_ply),
 		.bound=
 		(
 			best_score >= orig_beta  ? LOWER :
@@ -637,6 +628,7 @@ search_internal(position *pos, limit lim, transposition_table *tt, bool info_pri
 	ss = &(struct search_state) { .tt=tt, .pos=pos };
 	ss->hist = calloc(1, sizeof(struct histories));
 
+	pos->root_ply = 0;
 	tm = &(time_manager) { .l=lim };
 	ss->tm = tm;
 	res = (struct search_result) {};
