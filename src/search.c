@@ -214,8 +214,8 @@ static bool
 lmr_condition(const position *pos, const selector *s, move m, unsigned depth)
 {
 	return
-		depth >= 3 &&
-		s->selected >= 3 &&
+		depth >= PARAMETER(lmr_depth_threshold) &&
+		s->selected >= PARAMETER(lmr_move_threshold) &&
 		!in_check(pos) &&
 		!gives_check(pos, m);
 }
@@ -228,7 +228,7 @@ lmp_condition(const position *pos, const selector *s, move m, unsigned depth)
 	threshold = PARAMETER(lmp_threshold_a) * (depth * depth) + PARAMETER(lmp_threshold_b);
 
 	return
-		depth <= 6 &&
+		depth <= PARAMETER(lmp_depth_threshold) &&
 		!in_check(pos) &&
 		s->selected >= threshold &&
 		!is_capture(pos, m) &&
@@ -243,7 +243,7 @@ rfp_condition(const position *pos, int eval, int beta, unsigned depth)
 	margin = PARAMETER(rfp_margin_a) * depth + PARAMETER(rfp_margin_b);
 
 	return
-		depth <= 7 &&
+		depth <= PARAMETER(rfp_depth_threshold) &&
 		!in_check(pos) &&
 		eval - margin >= beta;
 }
@@ -256,7 +256,7 @@ fp_condition(const position *pos, int eval, int alpha, move m, unsigned depth)
 	margin = PARAMETER(fp_margin_a) * depth + PARAMETER(fp_margin_b);
 
 	return
-		depth <= 3 &&
+		depth <= PARAMETER(fp_depth_threshold) &&
 		!in_check(pos) &&
 		eval + margin <= alpha &&
 		!is_capture(pos, m) &&
@@ -271,7 +271,7 @@ seep_condition(const position *pos, move m, unsigned depth)
 	threshold = PARAMETER(seep_threshold_a) * depth + PARAMETER(seep_threshold_b);
 
 	return
-		depth <= 6 &&
+		depth <= PARAMETER(seep_depth_threshold) &&
 		!in_check(pos) &&
 		!gives_check(pos, m) &&
 		!see_ge(pos, m, threshold);
@@ -291,7 +291,7 @@ hp_condition(const position *pos, move m, unsigned depth, struct histories *hist
 	if (ply > 1) score += hist->continuation[2][rec[ply - 2].moved_piece][rec[ply - 2].played_move.to][pt][m.to];
 
 	return
-		depth <= 4 &&
+		depth <= PARAMETER(hp_depth_threshold) &&
 		!is_capture(pos, m) &&
 		!in_check(pos) &&
 		score < margin &&
