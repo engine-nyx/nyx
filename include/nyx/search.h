@@ -39,6 +39,7 @@ constexpr int MATE_IN_ZERO = oo - 1;
 
 struct search_result search(position *pos, limit lim, transposition_table *tt);
 struct search_result search_uci(position *pos, time_manager *tm, transposition_table *tt);
+bool is_mate_score(int score);
 
 void search_init(void);
 

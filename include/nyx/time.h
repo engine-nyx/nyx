@@ -48,7 +48,7 @@ typedef struct
 
 struct search_state;
 bool tm_hard_expired(time_manager *tm, const struct search_state *ss);
-bool tm_soft_expired(time_manager *tm, const struct search_state *ss);
+bool tm_soft_expired(time_manager *tm, const struct search_state *ss, int score);
 void tm_start(time_manager *tm);
 millis now(void);
 

@@ -62,16 +62,6 @@ static const struct
 	{ 1,        1,             1, &UCI_config.threads                     , "threads" },
 };
 
-// quit
-// uci: -> uciok
-// ucinewgame
-// isready -> readyok
-// setoption
-// position [fenn <fenstr> | startpos] moves <move1> ...
-// go [infinite | depth <depth> | nodes | mate] searchmoves <move1> ... ponder wtime <x> btime <x> winc <x> binc <x> movestogo <x> nodes <x> movetime <x> pertf <x> -> bestmove <move> ponder <expected>
-// stop
-// ponderhit (tells nyx the pondering move has been played)
-
 static void uci_stop(const char *args);
 static void uci_position(const char *cmd);
 
@@ -274,6 +264,17 @@ uci_go(const char *args)
 		{
 			.type=DEPTH,
 			.depth=depth,
+		};
+	}
+
+	else if (str_consume(&args, "mate"))
+	{
+		str_ltrim(&args);
+		unsigned mate = (unsigned) strtoul(args, nullptr, 10);
+		UCI_state.tm.lim = (limit)
+		{
+			.type=MATE,
+			.mate=mate,
 		};
 	}
 

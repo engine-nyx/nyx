@@ -23,20 +23,10 @@ MATE_IN(unsigned ply)
 	return MATE_IN_ZERO - ply;
 }
 constexpr int MATE_THRESHOLD = MATE_IN_ZERO - MAX_PLY;
-static bool
+bool
 is_mate_score(int score)
 {
 	return score <= -MATE_THRESHOLD || score >= MATE_THRESHOLD;
-}
-static unsigned
-mate_score_distance(int score)
-{
-	if (!is_mate_score(score))
-		return oo;
-
-	return score < 0 ?
-		MATE_IN_ZERO + score :
-		MATE_IN_ZERO - score ;
 }
 static int
 adjust_mate_score(int score, signed ply)
@@ -633,7 +623,7 @@ search_internal(position *pos, time_manager *tm, transposition_table *tt, bool i
 	tt_new_search(tt);
 
 	score = 0;
-	for (ss->depth = 0; !tm_soft_expired(tm, ss) && ss->depth <= mate_score_distance(score) + 1; ++ss->depth)
+	for (ss->depth = 0; !tm_soft_expired(tm, ss, score); ++ss->depth)
 	{
 		// clear first records
 		ss->rec[0].num_captures = ss->rec[0].num_quiets = 0;
