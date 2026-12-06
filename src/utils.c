@@ -265,6 +265,7 @@ parse_fen(const char *fen, position *p, state_frame *sf)
 	sf->rule50 = 0;
 	p->ply = 0;
 	p->root_fullmove = 0;
+	p->root_ply = 0;
 	p->key = 0;
 	sf->material = 0;
 	sf->capture = EMPTY;

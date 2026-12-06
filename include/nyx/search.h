@@ -7,39 +7,8 @@
 #include <nyx/history.h>
 #include <nyx/position.h>
 #include <nyx/transposition.h>
+#include <nyx/time.h>
 #include <nyx/types.h>
-#include <stdatomic.h>
-
-enum limit_type
-{
-	MOVETIME,
-	NODES,
-	DEPTH,
-	INFINITE,
-	MATE,
-
-	CLOCK,
-};
-
-typedef struct
-{
-	enum limit_type type;
-
-	union
-	{
-		millis movetime;
-		node_count nodes;
-		unsigned depth;
-		unsigned mate;
-		struct
-		{
-			unsigned time[NUM_COLORS];
-			unsigned inc[NUM_COLORS];
-		};
-	};
-
-	atomic_bool *stop;
-} limit;
 
 constexpr usize MAX_PLY = 100;
 
@@ -49,6 +18,7 @@ struct search_result
 	unsigned depth;
 	node_count nodes, qnodes;
 	int score;
+	millis time;
 };
 
 struct search_state
@@ -68,7 +38,7 @@ struct search_state
 constexpr int MATE_IN_ZERO = oo - 1;
 
 struct search_result search(position *pos, limit lim, transposition_table *tt);
-struct search_result search_uci(position *pos, limit lim, transposition_table *tt);
+struct search_result search_uci(position *pos, time_manager *tm, transposition_table *tt);
 
 void search_init(void);
 

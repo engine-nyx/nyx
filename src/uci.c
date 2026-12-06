@@ -24,10 +24,14 @@ constexpr usize STATE_FRAME_RING_BUFFER_SIZE = 150;
 
 static struct
 {
-	time_manager tm;
+	time_manager tm, ponder_tm;
 	atomic_bool stop;
 	position p;
+	usize frame;
 	state_frame sf[STATE_FRAME_RING_BUFFER_SIZE];
+
+	millis enemy_start;
+	bool ponder;
 
 	transposition_table tt;
 
@@ -35,7 +39,6 @@ static struct
 
 	atomic_bool joined;
 	thrd_t search_thread;
-	limit lim;
 } UCI_state;
 
 static struct
@@ -196,8 +199,6 @@ is_move(const char *s)
 static void
 uci_position(const char *args)
 {
-	usize i;
-
 	if (str_consume(&args, "startpos"))
 	{
 		parse_fen(startpos, &UCI_state.p, UCI_state.sf);
@@ -217,9 +218,9 @@ uci_position(const char *args)
 	if (!str_ltrim(&args) || !str_consume(&args, "moves") || !str_ltrim(&args))
 		return;
 
-	for (i = 1; is_move(args); i = (i + 1) % STATE_FRAME_RING_BUFFER_SIZE)
+	for (UCI_state.frame = 1; is_move(args); UCI_state.frame = (UCI_state.frame + 1) % STATE_FRAME_RING_BUFFER_SIZE)
 	{
-		args += do_lan_move(&UCI_state.p, args, UCI_state.sf + i);
+		args += do_lan_move(&UCI_state.p, args, UCI_state.sf + UCI_state.frame);
 		if (!str_ltrim(&args)) break;
 	}
 }
@@ -228,20 +229,35 @@ static int
 search_start(void *)
 {
 	struct search_result res;
+	time_manager *tm;
 
 	UCI_state.stop = false;
-	UCI_state.lim.stop = &UCI_state.stop;
-	res = search_uci(&UCI_state.p, UCI_state.lim, &UCI_state.tt);
+	UCI_state.tm.lim.stop = &UCI_state.stop;
+	UCI_state.ponder_tm = (time_manager) { .lim=(limit) { .type=INFINITE, .stop=&UCI_state.stop } };
+	tm = UCI_state.ponder ?
+		&UCI_state.ponder_tm :
+		&UCI_state.tm;
+	tm_start(tm);
+	res = search_uci(&UCI_state.p, tm, &UCI_state.tt);
 	FOUT("bestmove ");
 	print_move(res.best);
+	FOUT(" ponder ");
+	print_move(res.pv[1]);
 	FOUT("\n");
-	return 0;
+
+	return EXIT_SUCCESS;
 }
 
 static void
 uci_go(const char *args)
 {
 	uci_stop("");
+
+	if (str_consume(&args, "ponder"))
+	{
+		if (!str_ltrim(&args)) assert(false);
+		UCI_state.ponder = true;
+	}
 
 	if (str_consume(&args, "perft"))
 	{
@@ -254,7 +270,7 @@ uci_go(const char *args)
 	{
 		str_ltrim(&args);
 		unsigned depth = (unsigned) strtoul(args, nullptr, 10);
-		UCI_state.lim = (limit)
+		UCI_state.tm.lim = (limit)
 		{
 			.type=DEPTH,
 			.depth=depth,
@@ -265,7 +281,7 @@ uci_go(const char *args)
 	{
 		str_ltrim(&args);
 		millis ms = (millis) (strtoull(args, nullptr, 10));
-		UCI_state.lim = (limit)
+		UCI_state.tm.lim = (limit)
 		{
 			.type=MOVETIME,
 			.movetime=ms,
@@ -276,7 +292,7 @@ uci_go(const char *args)
 	{
 		str_ltrim(&args);
 		node_count nodes = (node_count) (strtoull(args, nullptr, 10));
-		UCI_state.lim = (limit)
+		UCI_state.tm.lim = (limit)
 		{
 			.type=NODES,
 			.nodes=nodes,
@@ -285,29 +301,30 @@ uci_go(const char *args)
 
 	else if (str_consume(&args, "infinite"))
 	{
-		UCI_state.lim = (limit) { .type=INFINITE };
+		UCI_state.tm.lim = (limit) { .type=INFINITE };
 	}
 
 	else
 	{
-		UCI_state.lim = (limit) { .type=CLOCK };
+		UCI_state.tm.lim = (limit) { .type=CLOCK };
+		UCI_state.ponder = false;
 
 		if (!str_consume(&args, "wtime")) assert(false);
 		if (!str_ltrim(&args))            assert(false);
-		UCI_state.lim.time[WHITE] = (unsigned) strtoul(args, (char **) &args, 10); // TODO: why does strtoul need a char instead of const char
+		UCI_state.tm.lim.time[WHITE] = (unsigned) strtoul(args, (char **) &args, 10); // TODO: why does strtoul need a char instead of const char
 		if (!str_ltrim(&args))            assert(false);
 		if (!str_consume(&args, "btime")) assert(false);
 		if (!str_ltrim(&args))            assert(false);
-		UCI_state.lim.time[BLACK] = (unsigned) strtoul(args, (char **) &args, 10);
+		UCI_state.tm.lim.time[BLACK] = (unsigned) strtoul(args, (char **) &args, 10);
 
 		if (str_ltrim(&args) && str_consume(&args, "winc"))
 		{
 			if (!str_ltrim(&args))           assert(false);
-			UCI_state.lim.inc[WHITE] = (unsigned) strtoul(args, (char **) &args, 10);
+			UCI_state.tm.lim.inc[WHITE] = (unsigned) strtoul(args, (char **) &args, 10);
 			if (!str_ltrim(&args))           assert(false);
 			if (!str_consume(&args, "binc")) assert(false);
 			if (!str_ltrim(&args))           assert(false);
-			UCI_state.lim.inc[BLACK] = (unsigned) strtoul(args, nullptr, 10);
+			UCI_state.tm.lim.inc[BLACK] = (unsigned) strtoul(args, nullptr, 10);
 		}
 	}
 
@@ -318,17 +335,24 @@ uci_go(const char *args)
 static void
 uci_stop(const char *)
 {
-	if (!UCI_state.joined)
-	{
-		UCI_state.stop = true;
-		thrd_join(UCI_state.search_thread, NULL);
-		UCI_state.joined = true;
-	}
+	if (UCI_state.joined) return;
+
+	UCI_state.stop = true;
+	thrd_join(UCI_state.search_thread, NULL);
+	UCI_state.joined = true;
 }
 
 static void
 uci_ponderhit(const char *)
 {
+	if (UCI_state.tm.lim.type == CLOCK)
+	{
+		UCI_state.tm.lim.time[other_color(UCI_state.p.stm)] -= now() - UCI_state.enemy_start;
+		UCI_state.tm.lim.time[other_color(UCI_state.p.stm)] += UCI_state.tm.lim.inc[other_color(UCI_state.p.stm)];
+	}
+
+	UCI_state.ponder_tm = UCI_state.tm;
+	tm_start(&UCI_state.ponder_tm);
 }
 
 static void

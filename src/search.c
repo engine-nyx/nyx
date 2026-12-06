@@ -618,9 +618,8 @@ uci_info(struct search_state *ss, int score, time_manager *tm)
 }
 
 static struct search_result
-search_internal(position *pos, limit lim, transposition_table *tt, bool info_print)
+search_internal(position *pos, time_manager *tm, transposition_table *tt, bool info_print)
 {
-	time_manager *tm;
 	struct search_state *ss;
 	struct search_result res;
 	int score;
@@ -629,10 +628,8 @@ search_internal(position *pos, limit lim, transposition_table *tt, bool info_pri
 	ss->hist = calloc(1, sizeof(struct histories));
 
 	pos->root_ply = 0;
-	tm = &(time_manager) { .l=lim };
 	ss->tm = tm;
 	res = (struct search_result) {};
-	tm_start(tm);
 	tt_new_search(tt);
 
 	score = 0;
@@ -660,6 +657,7 @@ search_internal(position *pos, limit lim, transposition_table *tt, bool info_pri
 	free(ss->hist);
 	res.nodes = ss->nodes;
 	res.qnodes = ss->qnodes;
+	res.time = now() - tm->start;
 
 	return res;
 }
@@ -667,13 +665,18 @@ search_internal(position *pos, limit lim, transposition_table *tt, bool info_pri
 struct search_result
 search(position *pos, limit lim, transposition_table *tt)
 {
-	return search_internal(pos, lim, tt, false);
+	time_manager tm;
+
+	tm = (time_manager) { .lim=lim };
+	tm_start(&tm);
+
+	return search_internal(pos, &tm, tt, false);
 }
 
 struct search_result
-search_uci(position *pos, limit lim, transposition_table *tt)
+search_uci(position *pos, time_manager *tm, transposition_table *tt)
 {
-	return search_internal(pos, lim, tt, true);
+	return search_internal(pos, tm, tt, true);
 }
 
 void

@@ -4,6 +4,7 @@
 #include <assert.h>
 #include <compat/time.h>
 #include <nyx/time.h>
+#include <nyx/search.h>
 #include <stdatomic.h>
 
 millis
@@ -28,19 +29,19 @@ tm_hard_expired_internal(const time_manager *tm, const struct search_state *ss)
 {
 	millis ms;
 
-	if (atomic_load_explicit(tm->l.stop, memory_order_relaxed))
+	if (atomic_load_explicit(tm->lim.stop, memory_order_relaxed))
 		return true;
 
 	ms = ss->nodes & 1024 ? now() : tm->start;
 
-	if (tm->l.type == MOVETIME) assert(ms >= tm->start);
+	if (tm->lim.type == MOVETIME) assert(ms >= tm->start);
 
-	switch (tm->l.type)
+	switch (tm->lim.type)
 	{
-	case MOVETIME : return ms - tm->start > tm->l.movetime;
+	case MOVETIME : return ms - tm->start > tm->lim.movetime;
 	case DEPTH    : return false;
-	case NODES    : return ss->nodes > tm->l.nodes;
-	case CLOCK    : return ms - tm->start > tm->l.time[ss->pos->root_stm] / (40 - ss->pos->root_fullmove); /* TODO really bad approximator */
+	case NODES    : return ss->nodes > tm->lim.nodes;
+	case CLOCK    : return ms - tm->start > tm->lim.time[ss->pos->root_stm] / (40 - ss->pos->root_fullmove); /* TODO really bad approximator */
 	case INFINITE : return false;
 	case MATE     : return true;
 	}
@@ -63,7 +64,7 @@ tm_hard_expired(time_manager *tm, const struct search_state *ss)
 bool
 tm_soft_expired(time_manager *tm, const struct search_state *ss)
 {
-	if (ss->depth >= MAX_PLY || (tm->l.type == DEPTH && ss->depth > tm->l.depth))
+	if (ss->depth >= MAX_PLY || (tm->lim.type == DEPTH && ss->depth > tm->lim.depth))
 		return true;
 
 	return tm_hard_expired(tm, ss);

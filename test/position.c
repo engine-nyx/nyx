@@ -46,6 +46,7 @@ check_all_legals(const char *fen)
 	usize i, n;
 
 	base = (state_frame) {}; // zero-initialize everything including padding bytes
+	p = (position) {};
 	parse_fen(fen, &p, &base);
 
 	n = generate_legals(&p, ms);
@@ -100,6 +101,7 @@ TEST(null_move_start_position)
 	state_frame base, sf, base_before;
 	u64 key_before;
 
+	p = (position) {};
 	base = (state_frame) {}; // zero-initialize everything including padding
 	parse_fen("rnbqkbnr/pppppppp/8/8/8/8/PPPPPPPP/RNBQKBNR w KQkq - 0 1", &p, &base);
 
@@ -138,6 +140,7 @@ TEST(null_move_clears_en_passant)
 	state_frame base, sf, base_before;
 	u64 key_before;
 
+	p = (position) {};
 	base = (state_frame) {};
 	parse_fen("8/8/8/3pP3/8/8/8/4K2k w - d6 0 1", &p, &base);
 
@@ -169,6 +172,7 @@ TEST(null_move_then_check_detection)
 	state_frame base, sf, move_sf;
 	move check_move = { .from = B4, .to = A4 };
 
+	p = (position) {};
 	base = (state_frame) {};
 	parse_fen("7k/8/8/8/1r6/8/8/K7 w - - 0 1", &p, &base);
 

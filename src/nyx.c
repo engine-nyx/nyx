@@ -15,7 +15,6 @@
 
 #include <inttypes.h>
 #include <signal.h>
-#include <stdio.h>
 #include <string.h>
 
 static atomic_bool stop = false;
