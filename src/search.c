@@ -207,23 +207,23 @@ qsearch_rec(struct search_state *ss, int alpha, int beta)
 static unsigned LMR_REDUCTION[MAX_PLY][MAX_MOVES];
 
 static bool
-nmp_condition(const struct search_state *ss)
+nmp_condition(const position *pos)
 {
-	return !in_check(ss->pos);
+	return !in_check(pos);
 }
 
 static bool
-lmr_condition(const struct search_state *ss, const selector *s, move m, unsigned depth)
+lmr_condition(const position *pos, const selector *s, move m, unsigned depth)
 {
 	return
 		depth >= 3 &&
 		s->selected >= 3 &&
-		!in_check(ss->pos) &&
-		!gives_check(ss->pos, m);
+		!in_check(pos) &&
+		!gives_check(pos, m);
 }
 
 static bool
-lmp_condition(const struct search_state *ss, const selector *s, move m, unsigned depth)
+lmp_condition(const position *pos, const selector *s, move m, unsigned depth)
 {
 	unsigned threshold;
 
@@ -231,14 +231,14 @@ lmp_condition(const struct search_state *ss, const selector *s, move m, unsigned
 
 	return
 		depth <= 6 &&
-		!in_check(ss->pos) &&
+		!in_check(pos) &&
 		s->selected >= threshold &&
-		!is_capture(ss->pos, m) &&
-		!gives_check(ss->pos, m);
+		!is_capture(pos, m) &&
+		!gives_check(pos, m);
 }
 
 static bool
-rfp_condition(const struct search_state *ss, int eval, int beta, unsigned depth)
+rfp_condition(const position *pos, int eval, int beta, unsigned depth)
 {
 	int margin;
 
@@ -246,12 +246,12 @@ rfp_condition(const struct search_state *ss, int eval, int beta, unsigned depth)
 
 	return
 		depth <= 7 &&
-		!in_check(ss->pos) &&
+		!in_check(pos) &&
 		eval - margin >= beta;
 }
 
 static bool
-fp_condition(const struct search_state *ss, int eval, int alpha, move m, unsigned depth)
+fp_condition(const position *pos, int eval, int alpha, move m, unsigned depth)
 {
 	int margin;
 
@@ -259,10 +259,10 @@ fp_condition(const struct search_state *ss, int eval, int alpha, move m, unsigne
 
 	return
 		depth <= 3 &&
-		!in_check(ss->pos) &&
+		!in_check(pos) &&
 		eval + margin <= alpha &&
-		!is_capture(ss->pos, m) &&
-		!gives_check(ss->pos, m);
+		!is_capture(pos, m) &&
+		!gives_check(pos, m);
 }
 
 static bool
@@ -277,6 +277,27 @@ seep_condition(const position *pos, move m, unsigned depth)
 		!in_check(pos) &&
 		!gives_check(pos, m) &&
 		!see_ge(pos, m, threshold);
+}
+
+static bool
+histp_condition(const position *pos, move m, unsigned depth, struct histories *hist, struct records *rec, unsigned ply)
+{
+	int margin, score;
+	ptype pt;
+
+	margin = PARAMETER(histp_margin_a) * (depth * depth) + PARAMETER(histp_margin_b);
+	pt = ptype_of(pos->by_square[m.from]);
+
+	score = hist->main[pos->stm][m.from][m.to];
+	if (ply > 1) score += hist->continuation[1][rec[ply - 1].moved_piece][rec[ply - 1].played_move.to][pt][m.to];
+	if (ply > 2) score += hist->continuation[2][rec[ply - 2].moved_piece][rec[ply - 2].played_move.to][pt][m.to];
+
+	return
+		depth <= 4 &&
+		!is_capture(pos, m) &&
+		!in_check(pos) &&
+		score < margin &&
+		!gives_check(pos, m);
 }
 
 static int
@@ -315,7 +336,7 @@ zwsearch_rec(struct search_state *ss, int alpha, int beta, unsigned depth)
 		return qsearch_rec(ss, alpha, beta);
 
 	stand_pat = evaluate(pos);
-	if (rfp_condition(ss, stand_pat, beta, depth))
+	if (rfp_condition(pos, stand_pat, beta, depth))
 		return stand_pat;
 
 	assert(alpha + 1 == beta);
@@ -325,7 +346,7 @@ zwsearch_rec(struct search_state *ss, int alpha, int beta, unsigned depth)
 	++ss->ply;
 	++ss->nodes;
 
-	if (nmp_condition(ss))
+	if (nmp_condition(pos))
 	{
 		reduction = MIN(depth, PARAMETER(nmp_reduction));
 		record_move(ss->rec, pos, NULL_MOVE, ss->ply - 1);
@@ -352,13 +373,14 @@ zwsearch_rec(struct search_state *ss, int alpha, int beta, unsigned depth)
 			break;
 		}
 
-		reduction = 1 + (lmr_condition(ss, &s, m, depth) ? LMR_REDUCTION[depth][s.selected] : 0);
+		reduction = 1 + (lmr_condition(pos, &s, m, depth) ? LMR_REDUCTION[depth][s.selected] : 0);
 		reduction = MIN(reduction, depth);
 		assert(reduction);
 
 		skip_move =
-			fp_condition(ss, stand_pat, alpha, m, depth - reduction) ||
-			lmp_condition(ss, &s, m, depth) ||
+			fp_condition(pos, stand_pat, alpha, m, depth - reduction) ||
+			lmp_condition(pos, &s, m, depth) ||
+			histp_condition(pos, m, depth, ss->hist, ss->rec, ss->ply);
 			seep_condition(pos, m, depth);
 		if (!first_move && skip_move) continue;
 
@@ -479,7 +501,7 @@ pvsearch_rec(struct search_state *ss, int alpha, int beta, unsigned depth)
 			break;
 		}
 
-		reduction = 1 + (lmr_condition(ss, &s, m, depth) ? LMR_REDUCTION[depth][s.selected] : 0);
+		reduction = 1 + (lmr_condition(pos, &s, m, depth) ? LMR_REDUCTION[depth][s.selected] : 0);
 		reduction = MIN(reduction, depth);
 		assert(reduction);
 
