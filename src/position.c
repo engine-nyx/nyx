@@ -586,10 +586,9 @@ is_repetition(const position *pos)
 
 	for (i = 0; i < pos->sf->rule50 / 2; ++i)
 	{
-		sf = sf->previous;
-		if (!sf) return false;
+		if (!(sf = sf->previous)) break;
 		if (pos->key == sf->key) return true;
-		sf = sf->previous;
+		if (!(sf = sf->previous)) break;
 	}
 
 	return false;
