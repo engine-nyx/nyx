@@ -353,7 +353,7 @@ do_move(position *p, move m, state_frame *sf)
 
 	p->stm = them;
 	p->key ^= zobrist_stm;
-	++p->ply; ++p->root_ply;
+	++p->ply; ++p->root_ply; p->root_fullmove += white_black(1, 0, p->stm);
 
 	finalize_position(p);
 
@@ -371,7 +371,7 @@ finalize_position(position *p)
 void
 undo_move(position *p, move m)
 {
-	--p->ply; --p->root_ply;
+	--p->ply; --p->root_ply; p->root_fullmove -= white_black(1, 0, p->stm);
 	p->stm = other_color(p->stm);
 
 	if (!is_null(m))
@@ -421,7 +421,7 @@ do_null_move(position *pos, state_frame *sf)
 	}
 	pos->stm = other_color(pos->stm);
 	pos->key ^= zobrist_stm;
-	++pos->ply; ++pos->root_ply;
+	++pos->ply; ++pos->root_ply; pos->root_fullmove += white_black(1, 0, pos->stm);
 	update_check_squares(pos);
 }
 
@@ -587,6 +587,7 @@ is_repetition(const position *pos)
 	for (i = 0; i < pos->sf->rule50 / 2; ++i)
 	{
 		sf = sf->previous;
+		if (!sf) return false;
 		if (pos->key == sf->key) return true;
 		sf = sf->previous;
 	}

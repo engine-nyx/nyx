@@ -221,16 +221,17 @@ search_start(void *)
 	struct search_result res;
 	time_manager *tm;
 
-	UCI_state.stop = false;
 	UCI_state.tm.lim.stop = &UCI_state.stop;
 	UCI_state.ponder_tm = (time_manager) { .lim=(limit) { .type=INFINITE, .stop=&UCI_state.stop } };
 	tm = UCI_state.ponder ?
 		&UCI_state.ponder_tm :
 		&UCI_state.tm;
+	if (UCI_state.ponder)
+		UCI_state.enemy_start = now();
 	tm_start(tm);
 	res = search_uci(&UCI_state.p, tm, &UCI_state.tt);
 	FOUT("bestmove ");
-	print_move(res.best);
+	print_move(res.pv[0]);
 	FOUT(" ponder ");
 	print_move(res.pv[1]);
 	FOUT("\n");
@@ -242,6 +243,8 @@ static void
 uci_go(const char *args)
 {
 	uci_stop("");
+
+	UCI_state.ponder = false;
 
 	if (str_consume(&args, "ponder"))
 	{
@@ -308,7 +311,6 @@ uci_go(const char *args)
 	else
 	{
 		UCI_state.tm.lim = (limit) { .type=CLOCK };
-		UCI_state.ponder = false;
 
 		if (!str_consume(&args, "wtime")) assert(false);
 		if (!str_ltrim(&args))            assert(false);
@@ -330,6 +332,7 @@ uci_go(const char *args)
 	}
 
 	UCI_state.joined = false;
+	UCI_state.stop = false;
 	thrd_create(&UCI_state.search_thread, &search_start, NULL);
 }
 

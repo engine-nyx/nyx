@@ -4,6 +4,7 @@
 #ifndef NYX_TIME_H
 #define NYX_TIME_H
 
+#include <nyx/position.h>
 #include <nyx/types.h>
 #include <stdatomic.h>
 

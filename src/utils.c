@@ -158,8 +158,8 @@ parse_stm(const char *s, position *p)
 
 	switch (*s)
 	{
-	case 'w': p->root_stm = p->stm = WHITE; break;
-	case 'b': p->root_stm = p->stm = BLACK; break;
+	case 'w': p->stm = WHITE; break;
+	case 'b': p->stm = BLACK; break;
 	}
 
 	return 1;
@@ -248,7 +248,7 @@ parse_ply(const char *s, position *p)
 	for (i = 1; isdigit(s[i]); ++i)
 		p->root_fullmove = (p->root_fullmove * 10) + get_digit(s[i]);
 
-	p->ply = 2 * p->root_fullmove;
+	p->ply = 2 * (p->root_fullmove - 1);
 	p->ply += white_black(0, 1, p->stm);
 
 	return i;

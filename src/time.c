@@ -41,7 +41,7 @@ tm_hard_expired_internal(const time_manager *tm, const struct search_state *ss)
 	case MOVETIME : return ms - tm->start > tm->lim.movetime;
 	case DEPTH    : return false;
 	case NODES    : return ss->nodes > tm->lim.nodes;
-	case CLOCK    : return ms - tm->start > tm->lim.time[ss->pos->root_stm] / (40 - ss->pos->root_fullmove); /* TODO really bad approximator */
+	case CLOCK    : return ms - tm->start > tm->hard;
 	case INFINITE : return false;
 	case MATE     : return false;
 	}
@@ -87,6 +87,18 @@ tm_soft_expired(time_manager *tm, const struct search_state *ss, int score)
 		if (ss->depth > mate_score_distance(score) && (tm->lim.mate * 2) >= mate_score_distance(score))
 			return true;
 		break;
+	case CLOCK:
+		millis time_left, inc;
+		unsigned moves_left;
+
+		time_left = tm->lim.time[ss->pos->stm];
+		inc = tm->lim.inc[ss->pos->stm];
+		moves_left = MAX(40 - ss->pos->root_fullmove, 10);
+
+		tm->soft = (time_left / moves_left) + (3 * inc / 4);
+		tm->hard = MIN(3 * tm->soft, time_left);
+
+		return now() - tm->start > tm->soft;
 	default:
 		break;
 	}

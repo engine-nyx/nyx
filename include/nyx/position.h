@@ -25,7 +25,7 @@ typedef struct state_frame
 
 typedef struct
 {
-	color stm, root_stm;
+	color stm;
 	unsigned ply, root_fullmove, root_ply;
 
 	state_frame *sf;
