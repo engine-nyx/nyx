@@ -75,7 +75,7 @@ mate_score_distance(int score)
 bool
 tm_soft_expired(time_manager *tm, const struct search_state *ss, int score)
 {
-	if (ss->depth >= MAX_PLY) return true;
+	if (ss->depth > MAX_PLY) return true;
 
 	switch (tm->lim.type)
 	{
