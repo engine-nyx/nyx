@@ -90,8 +90,6 @@ tm_soft_expired(time_manager *tm, const struct search_state *ss, int score)
 	default:
 		break;
 	}
-	if (ss->depth >= MAX_PLY || (tm->lim.type == DEPTH && ss->depth > tm->lim.depth))
-		return true;
 
 	return tm_hard_expired(tm, ss);
 }
