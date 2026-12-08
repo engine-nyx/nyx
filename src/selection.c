@@ -256,9 +256,9 @@ select(selector *s)
 	m = pseudo_select(s);
 
 	duplicate_tt_move =
-		tt_stage &&
+		!tt_stage &&
 		!is_null(m) &&
-		m.raw != s->tt.raw;
+		m.raw == s->tt.raw;
 
 	skip_move = duplicate_tt_move;
 	skip_move |= !is_null(m) && !is_legal(s->ss->pos, m);
