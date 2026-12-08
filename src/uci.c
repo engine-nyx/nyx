@@ -342,6 +342,16 @@ uci_go(const char *args)
 			if (!str_ltrim(&args))           assert(false);
 			UCI_state.tm.lim.inc[BLACK] = (unsigned) strtoul(args, nullptr, 10);
 		}
+
+		millis time_left, inc;
+		unsigned moves_left;
+
+		time_left = UCI_state.tm.lim.time[UCI_state.p.stm];
+		inc = UCI_state.tm.lim.inc[UCI_state.p.stm];
+		moves_left = MAX(40 - (int) UCI_state.p.root_fullmove, 10);
+
+		UCI_state.tm.soft = (time_left / moves_left) + (3 * inc / 4);
+		UCI_state.tm.hard = MIN(3 * UCI_state.tm.soft / 2, time_left);
 	}
 
 	UCI_state.joined = false;
