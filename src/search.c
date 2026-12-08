@@ -37,13 +37,13 @@ adjust_mate_score(int score, signed ply)
 }
 
 static inline bool
-tt_skip(tt_entry ent, int alpha, int beta)
+tt_skip(tt_entry ent, int alpha, int beta, unsigned ply)
 {
 	switch (ent.bound)
 	{
 	case EXACT   : return true;
-	case LOWER   : return ent.score >= beta;
-	case UPPER   : return ent.score <= alpha;
+	case LOWER   : return adjust_mate_score(ent.score, ply) >= beta;
+	case UPPER   : return adjust_mate_score(ent.score, ply) <= alpha;
 	case INVALID : return false;
 	}
 
@@ -110,7 +110,7 @@ qsearch_rec(struct search_state *ss, int alpha, int beta)
 
 	if (ent.bound == LOWER) alpha = MAX(alpha, adjust_mate_score(ent.score, pos->root_ply));
 	if (ent.bound == UPPER) beta  = MIN(beta, adjust_mate_score(ent.score, pos->root_ply));
-	if (tt_skip(ent, alpha, beta) || alpha >= beta)
+	if (tt_skip(ent, alpha, beta, pos->root_ply) || alpha >= beta)
 		return adjust_mate_score(ent.score, pos->root_ply);
 
 	stand_pat = evaluate(pos);
@@ -317,7 +317,7 @@ zwsearch_rec(struct search_state *ss, int alpha, int beta, unsigned depth)
 	{
 		if (ent.bound == LOWER) alpha = MAX(alpha, adjust_mate_score(ent.score, pos->root_ply));
 		if (ent.bound == UPPER) beta  = MIN(beta, adjust_mate_score(ent.score, pos->root_ply));
-		if (tt_skip(ent, alpha, beta) || alpha >= beta)
+		if (tt_skip(ent, alpha, beta, pos->root_ply) || alpha >= beta)
 			return adjust_mate_score(ent.score, pos->root_ply);
 	}
 
@@ -573,7 +573,7 @@ uci_info(struct search_state *ss, int score, time_manager *tm)
 	spent = now() - tm->start;
 	score_metric = is_mate_score(score) ? "mate" : "cp";
 	score_value  = is_mate_score(score) ?
-		score < 0 ? -(score + MATE_IN_ZERO) / 2 : -(score - MATE_IN_ZERO - 1) / 2 :
+		score < 0 ? -(score + MATE_IN_ZERO + 1) / 2 : -(score - MATE_IN_ZERO - 1) / 2 :
 		score;
 
 	FOUT
