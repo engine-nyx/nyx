@@ -93,7 +93,7 @@ tm_soft_expired(time_manager *tm, const struct search_state *ss, int score)
 
 		time_left = tm->lim.time[ss->pos->stm];
 		inc = tm->lim.inc[ss->pos->stm];
-		moves_left = MAX(40 - ss->pos->root_fullmove, 10);
+		moves_left = MAX(40 - (int) ss->pos->root_fullmove, 10);
 
 		tm->soft = (time_left / moves_left) + (3 * inc / 4);
 		tm->hard = MIN(3 * tm->soft, time_left);
