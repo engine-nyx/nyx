@@ -153,3 +153,19 @@ TEST(see_ge_capture_after_blocker_moves_aside)
 
 	return TEST_SUCCESS;
 }
+
+// A quiet promotion is worth roughly a piece and should be ordered ahead of
+// ordinary quiet moves. The queen promotion is generated in the capture stage,
+// so check the first quiet move instead.
+TEST(quiet_promotion_ordered_before_ordinary_quiets)
+{
+	move ms[2];
+
+	// White: Pb7 (promotes), Nb1, Ke1. Black: Ke8. White to move.
+	select_first("4k3/1P6/8/8/8/8/8/1N2K3 w - - 0 1", ms, 2);
+
+	test_eq(ms[1].type, PROMOTION,
+		"an underpromotion should be ordered before a knight move");
+
+	return TEST_SUCCESS;
+}

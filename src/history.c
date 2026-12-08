@@ -13,15 +13,18 @@ record_move(struct records *rec, const position *pos, move m, unsigned ply)
 	rec[ply].played_move = m;
 	rec[ply].moved_piece = is_null(m) ? EMPTY : pos->by_square[m.from];
 
-	if (is_capture(pos, m))
+	if (!is_null(m))
 	{
-		if (rec[ply].num_captures < NUM_CAPTURE_RECORDS)
-			rec[ply].captures[rec[ply].num_captures++] = m;
-	}
-	else
-	{
-		if (rec[ply].num_quiets < NUM_QUIET_RECORDS)
-			rec[ply].quiets[rec[ply].num_quiets++] = m;
+		if (is_capture(pos, m))
+		{
+			if (rec[ply].num_captures < NUM_CAPTURE_RECORDS)
+				rec[ply].captures[rec[ply].num_captures++] = m;
+		}
+		else
+		{
+			if (rec[ply].num_quiets < NUM_QUIET_RECORDS)
+				rec[ply].quiets[rec[ply].num_quiets++] = m;
+		}
 	}
 
 	if (ply + 1 < MAX_PLY)
@@ -53,6 +56,9 @@ update_continuations(struct histories *hist, const position *pos, const struct r
 	{
 		moved_piece = rec[max_ply - ply].moved_piece;
 		played_move = rec[max_ply - ply].played_move;
+		if (is_null(played_move))
+			break;
+
 		gravity_update(&hist->continuation[ply][moved_piece][played_move.to][pt][m.to], bonus);
 	}
 }
@@ -65,9 +71,11 @@ update_histories(struct histories *hist, const position *pos, const struct recor
 	usize i;
 	pctype pc, capture;
 
+	if (is_null(best_move)) return;
+
 	bonus_abs = MIN(MAX(((int) (depth * depth)), -MAX_HISTORY), +MAX_HISTORY);
 
-	if (bound == LOWER)
+	if (bound == LOWER /* TODO: test || bound == EXACT */)
 	{
 		if (is_capture(pos, best_move))
 		{
@@ -75,7 +83,7 @@ update_histories(struct histories *hist, const position *pos, const struct recor
 			{
 				m = rec[ply].captures[i];
 				pc = pos->by_square[m.from];
-				capture = pos->by_square[m.to];
+				capture = captured_piece(pos, m);
 				bonus = m.raw == best_move.raw ? +bonus_abs : -bonus_abs;
 				gravity_update(&hist->capture[pc][m.to][ptype_of(capture)], bonus);
 			}

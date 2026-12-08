@@ -268,17 +268,27 @@ seep_condition(const position *pos, move m, unsigned depth)
 }
 
 static bool
-hp_condition(const position *pos, move m, unsigned depth, struct histories *hist, struct records *rec, unsigned ply)
+hp_condition(const position *pos, move m, unsigned depth, struct histories *hist, struct records *rec, unsigned max_ply)
 {
 	int margin, score;
 	ptype pt;
+	unsigned ply;
+	pctype moved_piece;
+	move played_move;
 
 	margin = PARAMETER(histp_margin_a) * (depth * depth) + PARAMETER(histp_margin_b);
 	pt = ptype_of(pos->by_square[m.from]);
 
 	score = hist->main[pos->stm][m.from][m.to];
-	if (ply > 0) score += hist->continuation[1][rec[ply - 1].moved_piece][rec[ply - 1].played_move.to][pt][m.to];
-	if (ply > 1) score += hist->continuation[2][rec[ply - 2].moved_piece][rec[ply - 2].played_move.to][pt][m.to];
+	for (ply = 1; ply <= MIN(MAX_CONTINUATION, PARAMETER(hp_continuations)) && ply <= max_ply; ++ply)
+	{
+		moved_piece = rec[max_ply - ply].moved_piece;
+		played_move = rec[max_ply - ply].played_move;
+		if (is_null(played_move))
+			break;
+
+		score += hist->continuation[ply][moved_piece][played_move.to][pt][m.to];
+	}
 
 	return
 		depth <= PARAMETER(hp_depth_threshold) &&

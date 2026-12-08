@@ -295,7 +295,7 @@ do_move(position *p, move m, state_frame *sf)
 
 	them = other_color(p->stm);
 	pc = p->by_square[m.from];
-	sf->capture = (m.type == EN_PASSANT) ? pctype_of(PAWN, them) : p->by_square[m.to];
+	sf->capture = captured_piece(p, m);
 	check = gives_check(p, m);
 
 	if (ptype_of(pc) == PAWN || sf->capture) sf->rule50 = 0;
@@ -429,22 +429,35 @@ do_null_move(position *pos, state_frame *sf)
 bool
 is_legal(const position *pos, move m)
 {
+	color us, them;
 	pctype pc;
-	bitboard enemy; // TODO: check if should use attackers_to or attackers_exist
+	bitboard enemy, occ; // TODO: check if should use attackers_to or attackers_exist
 
+	us = pos->stm;
+	them = other_color(us);
 	pc = pos->by_square[m.from];
-	enemy = pos->by_color[other_color(pos->stm)];
+	enemy = pos->by_color[them];
 
 	if (m.type == CASTLING)
 		return !((attackers_to(pos, m.to) | attackers_to(pos, (m.from + m.to) / 2)) & enemy);
 
 	if (ptype_of(pc) == KING)
-		return !attackers_exist(pos, m.to, pos->by_ptype[ALL] ^ bbsq(m.from), other_color(pos->stm));
+		return !attackers_exist(pos, m.to, pos->by_ptype[ALL] ^ bbsq(m.from), them);
 
-	if (!(pos->sf->blockers[pos->stm] & bbsq(m.from)))
+	if (m.type == EN_PASSANT)
+	{
+		// remove captured pawn; move attacking pawn
+		occ = pos->by_ptype[ALL];
+		occ ^= bbsq(m.from) | bbsq(m.to + white_black(-8, +8, us));
+		occ |= bbsq(m.to);
+
+		return !(attackers_explicit(pos, king_square(pos, us), occ) & enemy & ~pos->by_ptype[PAWN]);
+	}
+
+	if (!(pos->sf->blockers[us] & bbsq(m.from)))
 		return true;
 
-	return dia_straight_lut[m.from][m.to] & bbsq(king_square(pos, pos->stm));
+	return dia_straight_lut[m.from][m.to] & bbsq(king_square(pos, us));
 }
 
 bool
@@ -597,9 +610,20 @@ is_repetition(const position *pos)
 bool
 is_capture(const position *pos, move m)
 {
-	return pos->by_square[m.to] != EMPTY ||
+	if (is_null(m)) return false;
+
+	return
+		pos->by_square[m.to] != EMPTY ||
 		m.type == EN_PASSANT ||
 		(m.type == PROMOTION && promtype_of(m) == QUEEN);
+}
+
+pctype
+captured_piece(const position *pos, move m)
+{
+	if (m.type == EN_PASSANT)
+		return pctype_of(PAWN, other_color(pos->stm));
+	return pos->by_square[m.to];
 }
 
 bool in_check(const position *pos)

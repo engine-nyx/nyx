@@ -47,7 +47,7 @@ score_capture(move m, const struct search_state *ss)
 
 	score = 0;
 	pc = ss->pos->by_square[m.from];
-	capture = ss->pos->by_square[m.to];
+	capture = captured_piece(ss->pos, m);
 
 	score += ss->hist->capture[pc][m.to][ptype_of(capture)];
 	score += PARAMETER(captured_piece_score_weight) * PIECE_VALUE[ptype_of(capture)];
@@ -70,6 +70,9 @@ score_quiet(move m, const struct search_state *ss)
 
 	for (ply = 1; ply <= MAX_CONTINUATION && ply <= ss->pos->root_ply; ++ply)
 	{
+		if (is_null(ss->rec[ss->pos->root_ply - ply].played_move))
+			break;
+
 		score += ss->hist->continuation[ply]
 			[ss->rec[ss->pos->root_ply - ply].moved_piece][ss->rec[ss->pos->root_ply - ply].played_move.to]
 			[pt][m.to];
