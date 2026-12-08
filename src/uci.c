@@ -74,6 +74,17 @@ uci_quit(const char *args)
 	UCI_state.quit = true;
 }
 
+static void
+soft_quit(void)
+{
+	if (!UCI_state.joined)
+	{
+		thrd_join(UCI_state.search_thread, NULL);
+		UCI_state.joined = true;
+	}
+	UCI_state.quit = true;
+}
+
 static const char AUTHORS[] =
 {
 	#embed "AUTHORS" suffix(, 0)
@@ -189,6 +200,8 @@ is_move(const char *s)
 static void
 uci_position(const char *args)
 {
+	uci_stop("");
+
 	if (str_consume(&args, "startpos"))
 	{
 		parse_fen(startpos, &UCI_state.p, UCI_state.sf);
@@ -418,7 +431,7 @@ uci_loop(void)
 	{
 		memset(line, 0, UCI_BUF_SIZE);
 		if (fgets(line, UCI_BUF_SIZE, stdin) == nullptr)
-			uci_quit("");
+			soft_quit();
 		else
 			uci_handle(line);
 	}
