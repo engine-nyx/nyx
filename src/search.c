@@ -22,7 +22,7 @@ MATE_IN(unsigned ply)
 {
 	return MATE_IN_ZERO - ply;
 }
-constexpr int MATE_THRESHOLD = MATE_IN_ZERO - MAX_PLY;
+constexpr int MATE_THRESHOLD = MATE_IN_ZERO - (NUM_PLIES - 1);
 bool
 is_mate_score(int score)
 {
@@ -198,7 +198,7 @@ qsearch_rec(struct search_state *ss, int alpha, int beta)
 	return best_score;
 }
 
-static unsigned LMR_REDUCTION[MAX_PLY][MAX_MOVES];
+static unsigned LMR_REDUCTION[NUM_PLIES][MAX_MOVES];
 
 static bool
 nmp_condition(const position *pos)
@@ -318,7 +318,7 @@ zwsearch_rec(struct search_state *ss, int alpha, int beta, unsigned depth)
 	unsigned reduction;
 
 	assert(alpha + 1 == beta);
-	assert(depth < MAX_PLY);
+	assert(depth < NUM_PLIES);
 
 	pos = ss->pos;
 
@@ -466,7 +466,7 @@ pvsearch_rec(struct search_state *ss, int alpha, int beta, unsigned depth)
 	unsigned reduction;
 
 	assert(alpha < beta);
-	assert(depth < MAX_PLY);
+	assert(depth < NUM_PLIES);
 
 	pos = ss->pos;
 
@@ -691,7 +691,7 @@ search_init(void)
 	usize depth, move_idx;
 	double reduction;
 
-	for (depth = 1; depth < MAX_PLY; ++depth)
+	for (depth = 1; depth < NUM_PLIES; ++depth)
 	{
 		for (move_idx = 1; move_idx < MAX_MOVES; ++move_idx)
 		{

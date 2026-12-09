@@ -10,11 +10,11 @@
 #include <nyx/time.h>
 #include <nyx/types.h>
 
-constexpr usize MAX_PLY = 100;
+constexpr usize NUM_PLIES = 128;
 
 struct search_result
 {
-	move best, pv[MAX_PLY];
+	move best, pv[NUM_PLIES];
 	unsigned depth;
 	node_count nodes, qnodes;
 	int score;
@@ -31,8 +31,8 @@ struct search_state
 	position *pos;
 
 	struct histories *hist;
-	move pv[MAX_PLY + 1][MAX_PLY + 1];
-	struct records rec[MAX_PLY];
+	move pv[NUM_PLIES + 1][NUM_PLIES + 1];
+	struct records rec[NUM_PLIES];
 };
 
 constexpr int MATE_IN_ZERO = oo - 1;

@@ -27,7 +27,7 @@ record_move(struct records *rec, const position *pos, move m, unsigned ply)
 		}
 	}
 
-	if (ply + 1 < MAX_PLY)
+	if (ply + 1 < NUM_PLIES)
 	{
 		rec[ply + 1].num_captures = 0;
 		rec[ply + 1].num_quiets = 0;

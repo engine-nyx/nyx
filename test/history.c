@@ -23,7 +23,7 @@ constexpr char STARTPOS[] = "rnbqkbnr/pppppppp/8/8/8/8/PPPPPPPP/RNBQKBNR w KQkq 
 
 // The history tables are large and only touched through these tests.
 static struct histories hist;
-static struct records rec[MAX_PLY];
+static struct records rec[NUM_PLIES];
 
 static void
 reset_records(void)
