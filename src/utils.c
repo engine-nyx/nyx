@@ -173,6 +173,7 @@ parse_castle(const char *s, state_frame *sf)
 	i = 0;
 	sf->castle = NO_CASTLING;
 
+	// TODO: for now have convention ordering; allow unordered set in future?
 	if (s[i] == '-') return 1;
 	if (s[i] == 'K') { sf->castle |= WHITE_OO ; ++i; }
 	if (s[i] == 'Q') { sf->castle |= WHITE_OOO; ++i; }
@@ -242,6 +243,7 @@ parse_ply(const char *s, position *p)
 {
 	usize i;
 
+	// TODO: allow for 3 digits parse / unlimited?
 	p->root_fullmove = get_digit(s[0]);
 	if (!p->root_fullmove) return 1;
 
