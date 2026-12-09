@@ -27,6 +27,7 @@ static struct
 	time_manager tm, ponder_tm;
 	atomic_bool stop;
 	position p;
+	color us;
 	usize frame;
 	state_frame sf[STATE_FRAME_RING_BUFFER_SIZE];
 
@@ -218,6 +219,8 @@ uci_position(const char *args)
 		assert(false && "Invalid position command");
 	}
 
+	UCI_state.us = UCI_state.p.stm;
+
 	if (!str_ltrim(&args) || !str_consume(&args, "moves") || !str_ltrim(&args))
 		return;
 
@@ -374,8 +377,8 @@ uci_ponderhit(const char *)
 {
 	if (UCI_state.tm.lim.type == CLOCK)
 	{
-		UCI_state.tm.lim.time[other_color(UCI_state.p.stm)] -= now() - UCI_state.enemy_start;
-		UCI_state.tm.lim.time[other_color(UCI_state.p.stm)] += UCI_state.tm.lim.inc[other_color(UCI_state.p.stm)];
+		UCI_state.tm.lim.time[other_color(UCI_state.us)] -= now() - UCI_state.enemy_start;
+		UCI_state.tm.lim.time[other_color(UCI_state.us)] += UCI_state.tm.lim.inc[other_color(UCI_state.us)];
 	}
 
 	UCI_state.ponder_tm = UCI_state.tm;
