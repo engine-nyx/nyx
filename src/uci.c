@@ -326,20 +326,21 @@ uci_go(const char *args)
 
 	else
 	{
+		char *endptr;
 		UCI_state.tm.lim = (limit) { .type=CLOCK };
 
 		if (!str_consume(&args, "wtime")) assert(false);
 		if (!str_ltrim(&args))            assert(false);
-		UCI_state.tm.lim.time[WHITE] = (unsigned) strtoul(args, (char **) &args, 10); // TODO: why does strtoul need a char instead of const char
+		UCI_state.tm.lim.time[WHITE] = (unsigned) strtoul(args, &endptr, 10); args = endptr;
 		if (!str_ltrim(&args))            assert(false);
 		if (!str_consume(&args, "btime")) assert(false);
 		if (!str_ltrim(&args))            assert(false);
-		UCI_state.tm.lim.time[BLACK] = (unsigned) strtoul(args, (char **) &args, 10);
+		UCI_state.tm.lim.time[BLACK] = (unsigned) strtoul(args, &endptr, 10); args = endptr;
 
 		if (str_ltrim(&args) && str_consume(&args, "winc"))
 		{
 			if (!str_ltrim(&args))           assert(false);
-			UCI_state.tm.lim.inc[WHITE] = (unsigned) strtoul(args, (char **) &args, 10);
+			UCI_state.tm.lim.inc[WHITE] = (unsigned) strtoul(args, &endptr, 10); args = endptr;
 			if (!str_ltrim(&args))           assert(false);
 			if (!str_consume(&args, "binc")) assert(false);
 			if (!str_ltrim(&args))           assert(false);
