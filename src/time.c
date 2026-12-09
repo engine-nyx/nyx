@@ -5,6 +5,7 @@
 #include <compat/time.h>
 #include <nyx/time.h>
 #include <nyx/search.h>
+#include <nyx/utils.h>
 #include <stdatomic.h>
 
 millis
@@ -32,7 +33,7 @@ tm_hard_expired_internal(const time_manager *tm, const struct search_state *ss)
 	if (atomic_load_explicit(tm->lim.stop, memory_order_relaxed))
 		return true;
 
-	ms = ss->nodes & 1024 ? now() : tm->start;
+	ms = ss->nodes & BITMASK(10) ? tm->start : now();
 
 	if (tm->lim.type == MOVETIME) assert(ms >= tm->start);
 
@@ -75,7 +76,7 @@ mate_score_distance(int score)
 bool
 tm_soft_expired(time_manager *tm, const struct search_state *ss, int score)
 {
-	if (ss->depth > MAX_PLY) return true;
+	if (ss->depth >= MAX_PLY) return true;  // TODO: find better name for MAX_PLY; Also: search for max_ply + 1 and reduct if unnecessary
 
 	switch (tm->lim.type)
 	{
