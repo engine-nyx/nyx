@@ -72,9 +72,15 @@ rdp_condition(const position *pos, int eval, int alpha)
 static bool
 dp_condition(const position *pos, int eval, int alpha, move m)
 {
+	int gain;
+
+	gain = PIECE_VALUE[ptype_of(captured_piece(pos, m))];
+	if (m.type == PROMOTION)
+		gain += PIECE_VALUE[promtype_of(m)] - PIECE_VALUE[PAWN];
+
 	return
 		!in_check(pos) &&
-		eval + PIECE_VALUE[ptype_of(pos->by_square[m.to])] + PARAMETER(delta_small) < alpha;
+		eval + gain + PARAMETER(delta_small) < alpha;
 }
 
 static bool
@@ -396,7 +402,7 @@ zwsearch_rec(struct search_state *ss, int alpha, int beta, unsigned depth)
 		{
 			score = -zwsearch_rec(ss, -alpha - 1, -alpha, depth - reduction);
 
-			if (score > best_score && reduction != 1)
+			if (score > alpha && reduction != 1)
 				score = -zwsearch_rec(ss, -alpha - 1, -alpha, depth - 1);
 		}
 
@@ -515,11 +521,11 @@ pvsearch_rec(struct search_state *ss, int alpha, int beta, unsigned depth)
 		{
 			score = -zwsearch_rec(ss, -alpha - 1, -alpha, depth - reduction);
 
-			if (score > best_score && reduction != 1)
+			if (score > alpha && reduction != 1)
 				score = -zwsearch_rec(ss, -alpha - 1, -alpha, depth - 1);
 
 			// re-search fail-high nodes
-			if (score > best_score)
+			if (score > alpha)
 				score = -pvsearch_rec(ss, -beta, -alpha, depth - 1);
 		}
 
