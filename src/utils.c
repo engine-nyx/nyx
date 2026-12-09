@@ -170,17 +170,34 @@ parse_castle(const char *s, state_frame *sf)
 {
 	usize i;
 
-	i = 0;
 	sf->castle = NO_CASTLING;
 
-	// TODO: for now have convention ordering; allow unordered set in future?
-	if (s[i] == '-') return 1;
-	if (s[i] == 'K') { sf->castle |= WHITE_OO ; ++i; }
-	if (s[i] == 'Q') { sf->castle |= WHITE_OOO; ++i; }
-	if (s[i] == 'k') { sf->castle |= BLACK_OO ; ++i; }
-	if (s[i] == 'q') { sf->castle |= BLACK_OOO; ++i; }
+	if (*s == '-') return 1;
 
-	assert(i && "Invalid castle string");
+	for (i = 0; i < 4; ++i)
+	{
+		switch (s[i])
+		{
+		case 'K':
+			assert(!(sf->castle & WHITE_OO));
+			sf->castle |= WHITE_OO;
+			break;
+		case 'Q':
+			assert(!(sf->castle & WHITE_OOO));
+			sf->castle |= WHITE_OOO;
+			break;
+		case 'k':
+			assert(!(sf->castle & BLACK_OO));
+			sf->castle |= BLACK_OO;
+			break;
+		case 'q':
+			assert(!(sf->castle & BLACK_OOO));
+			sf->castle |= BLACK_OOO;
+			break;
+		default:
+			return i;
+		}
+	}
 
 	return i;
 }
@@ -230,12 +247,15 @@ parse_ep(const char *s, state_frame *sf)
 static usize
 parse_rule50(const char *s, state_frame *sf)
 {
-	sf->rule50 = get_digit(s[0]);
-	if (!sf->rule50 || !isdigit(s[1]))
-		return 1;
+	usize i;
 
-	sf->rule50 = (10 * sf->rule50) + get_digit(s[1]);
-	return 2;
+	sf->rule50 = get_digit(s[0]);
+	if (!sf->rule50) return 1;
+
+	for (i = 0; isdigit(s[i]); ++i)
+		sf->rule50 = (10 * sf->rule50) + get_digit(s[i]);
+
+	return i;
 }
 
 static usize
@@ -243,7 +263,6 @@ parse_ply(const char *s, position *p)
 {
 	usize i;
 
-	// TODO: allow for 3 digits parse / unlimited?
 	p->root_fullmove = get_digit(s[0]);
 	if (!p->root_fullmove) return 1;
 
