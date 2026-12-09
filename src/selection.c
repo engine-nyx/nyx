@@ -263,8 +263,9 @@ select(selector *s)
 		!is_null(m) &&
 		m.raw == s->tt.raw;
 
-	skip_move = duplicate_tt_move;
-	skip_move |= !is_null(m) && !is_legal(s->ss->pos, m);
+	skip_move =
+		duplicate_tt_move ||
+		(!is_null(m) && !is_legal(s->ss->pos, m));
 
 	if (skip_move) return select(s);
 
