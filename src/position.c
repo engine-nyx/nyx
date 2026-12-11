@@ -513,7 +513,7 @@ is_pseudo_legal(const position *pos, move m)
 			return false;
 
 		// blocking piece
-		if (!(between_lut[king_square(pos, pos->stm)][lsb(pos->sf->checkers)] & bbsq(m.to)))
+		if (!(between_lut[lsb(pos->sf->checkers)][king_square(pos, pos->stm)] & bbsq(m.to)))
 			return false;
 	}
 
