@@ -107,6 +107,10 @@ qsearch_rec(struct search_state *ss, int alpha, int beta)
 
 	pos = ss->pos;
 
+	// check for rule50 draw in positions with no captures
+	if (pos->sf->rule50 > 100 && !in_check(pos))
+		return DRAW;
+
 	alpha = MAX(alpha, -MATE_IN(pos->root_ply));
 	beta  = MIN(beta,  +MATE_IN(pos->root_ply + 1));
 	if (alpha >= beta)
@@ -365,7 +369,7 @@ zwsearch_rec(struct search_state *ss, int alpha, int beta, unsigned depth)
 	best_score = -oo;
 	first_move = true;
 
-	while (!tm_hard_expired((time_manager *) ss->tm, ss) && !is_null(m = select(&s)))
+	while (!tm_hard_expired(ss->tm, ss) && !is_null(m = select(&s)))
 	{
 		if (pos->sf->rule50 > 100)
 		{
@@ -426,7 +430,7 @@ zwsearch_rec(struct search_state *ss, int alpha, int beta, unsigned depth)
 		best_move = NULL_MOVE;
 		best_score = in_check(pos) ? -MATE_IN(pos->root_ply) : DRAW;
 	}
-	else
+	else if (!tm_hard_expired(ss->tm, ss))
 	{
 		update_histories(ss->hist, pos, ss->rec, best_move,
 			best_score >= orig_beta  ? LOWER :
@@ -434,7 +438,7 @@ zwsearch_rec(struct search_state *ss, int alpha, int beta, unsigned depth)
 			EXACT, depth, pos->root_ply);
 	}
 
-	if (!((time_manager *) ss->tm)->has_expired) store(ss->tt, pos->key, (tt_entry)
+	if (!tm_hard_expired(ss->tm, ss)) store(ss->tt, pos->key, (tt_entry)
 	{
 		.depth=(u8)depth,
 		.best_move=best_move,
@@ -475,8 +479,6 @@ pvsearch_rec(struct search_state *ss, int alpha, int beta, unsigned depth)
 	if (alpha >= beta)
 		return alpha;
 
-	ent = probe(ss->tt, pos->key);
-
 	if (!depth)
 		return qsearch_rec(ss, alpha, beta);
 
@@ -485,13 +487,13 @@ pvsearch_rec(struct search_state *ss, int alpha, int beta, unsigned depth)
 
 	++ss->nodes;
 
-	ss->pv[pos->root_ply + 1][0] = NULL_MOVE;
-
+	ss->pv[pos->root_ply][0] = NULL_MOVE;
+	ent = probe(ss->tt, pos->key);
 	s = selector_of(ss, ent.bound == INVALID ? NULL_MOVE : ent.best_move, MAIN);
 	best_score = -oo;
 	first_move = true;
 
-	while (!tm_hard_expired((time_manager *) ss->tm, ss) && !is_null(m = select(&s)))
+	while (!tm_hard_expired(ss->tm, ss) && !is_null(m = select(&s)))
 	{
 		if (pos->sf->rule50 > 100)
 		{
@@ -536,11 +538,11 @@ pvsearch_rec(struct search_state *ss, int alpha, int beta, unsigned depth)
 			best_score = score;
 			best_move = m;
 
-			ss->pv[pos->root_ply][0] = m;
-			*movecpy(ss->pv[pos->root_ply] + 1, ss->pv[pos->root_ply + 1], depth) = NULL_MOVE;
-
 			if (score > alpha)
 			{
+				ss->pv[pos->root_ply][0] = m;
+				*movecpy(ss->pv[pos->root_ply] + 1, ss->pv[pos->root_ply + 1], depth) = NULL_MOVE;
+
 				alpha = score;
 				if (alpha >= beta)
 					break;
@@ -553,7 +555,7 @@ pvsearch_rec(struct search_state *ss, int alpha, int beta, unsigned depth)
 		best_move = NULL_MOVE;
 		best_score = in_check(pos) ? -MATE_IN(pos->root_ply) : DRAW;
 	}
-	else
+	else if (!tm_hard_expired(ss->tm, ss))
 	{
 		update_histories(ss->hist, pos, ss->rec, best_move,
 			best_score >= orig_beta  ? LOWER :
@@ -561,7 +563,7 @@ pvsearch_rec(struct search_state *ss, int alpha, int beta, unsigned depth)
 			EXACT, depth, pos->root_ply);
 	}
 
-	if (!((time_manager *) ss->tm)->has_expired) store(ss->tt, pos->key, (tt_entry)
+	if (!tm_hard_expired(ss->tm, ss)) store(ss->tt, pos->key, (tt_entry)
 	{
 		.depth=(u8)depth,
 		.best_move=best_move,

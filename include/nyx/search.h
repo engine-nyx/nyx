@@ -25,7 +25,7 @@ struct search_state
 {
 	node_count nodes, qnodes;
 	unsigned depth, seldepth;
-	void *tm;
+	time_manager *tm;
 
 	transposition_table *tt;
 	position *pos;
