@@ -31,7 +31,6 @@ static struct
 	usize frame;
 	state_frame sf[STATE_FRAME_RING_BUFFER_SIZE];
 
-	millis enemy_start;
 	bool ponder;
 
 	transposition_table tt;
@@ -167,6 +166,8 @@ uci_setoption(const char *args)
 {
 	usize i, value;
 
+	uci_stop("");
+
 	assert(str_consume(&args, "name")); assert(str_ltrim(&args) && "setting separator");
 	for (i = 0; i < lengthof(UCI_OPTIONS); ++i)
 	{
@@ -236,7 +237,6 @@ search_start(void *tm)
 {
 	struct search_result res;
 
-	tm_start(tm);
 	res = search_uci(&UCI_state.p, tm, &UCI_state.tt);
 	FOUT("bestmove ");
 	print_move(res.pv[0]);
@@ -253,6 +253,8 @@ search_start(void *tm)
 static void
 uci_go(const char *args)
 {
+	time_manager *tm;
+
 	uci_stop("");
 
 	UCI_state.ponder = false;
@@ -357,8 +359,9 @@ uci_go(const char *args)
 	UCI_state.stop = false;
 	UCI_state.tm.lim.stop = &UCI_state.stop;
 	UCI_state.ponder_tm = (time_manager) { .lim=(limit) { .type=INFINITE, .stop=&UCI_state.stop } };
-	UCI_state.enemy_start = now();
-	thrd_create(&UCI_state.search_thread, &search_start, UCI_state.ponder ? &UCI_state.ponder_tm : &UCI_state.tm);
+	tm = UCI_state.ponder ? &UCI_state.ponder_tm : &UCI_state.tm;
+	tm_start(tm);
+	thrd_create(&UCI_state.search_thread, &search_start, tm);
 }
 
 static void
@@ -378,7 +381,7 @@ uci_ponderhit(const char *)
 
 	if (UCI_state.tm.lim.type == CLOCK)
 	{
-		UCI_state.tm.lim.time[other_color(UCI_state.us)] -= now() - UCI_state.enemy_start;
+		UCI_state.tm.lim.time[other_color(UCI_state.us)] -= now() - UCI_state.ponder_tm.start;
 		UCI_state.tm.lim.time[other_color(UCI_state.us)] += UCI_state.tm.lim.inc[other_color(UCI_state.us)];
 	}
 
