@@ -53,7 +53,7 @@ tm_hard_expired_internal(const time_manager *tm, const struct search_state *ss)
 bool
 tm_hard_expired(time_manager *tm, const struct search_state *ss)
 {
-	if (tm_hard_expired_internal(tm, ss))
+	if (tm->has_expired || tm_hard_expired_internal(tm, ss))
 	{
 		tm->has_expired = true;
 		return true;
