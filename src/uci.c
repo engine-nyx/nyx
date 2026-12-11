@@ -232,24 +232,19 @@ uci_position(const char *args)
 }
 
 static int
-search_start(void *)
+search_start(void *tm)
 {
 	struct search_result res;
-	time_manager *tm;
 
-	UCI_state.tm.lim.stop = &UCI_state.stop;
-	UCI_state.ponder_tm = (time_manager) { .lim=(limit) { .type=INFINITE, .stop=&UCI_state.stop } };
-	tm = UCI_state.ponder ?
-		&UCI_state.ponder_tm :
-		&UCI_state.tm;
-	if (UCI_state.ponder)
-		UCI_state.enemy_start = now();
 	tm_start(tm);
 	res = search_uci(&UCI_state.p, tm, &UCI_state.tt);
 	FOUT("bestmove ");
 	print_move(res.pv[0]);
-	FOUT(" ponder ");
-	print_move(res.pv[1]);
+	if (!is_null(res.pv[1]))
+	{
+		FOUT(" ponder ");
+		print_move(res.pv[1]);
+	}
 	FOUT("\n");
 
 	return EXIT_SUCCESS;
@@ -360,7 +355,10 @@ uci_go(const char *args)
 
 	UCI_state.joined = false;
 	UCI_state.stop = false;
-	thrd_create(&UCI_state.search_thread, &search_start, NULL);
+	UCI_state.tm.lim.stop = &UCI_state.stop;
+	UCI_state.ponder_tm = (time_manager) { .lim=(limit) { .type=INFINITE, .stop=&UCI_state.stop } };
+	UCI_state.enemy_start = now();
+	thrd_create(&UCI_state.search_thread, &search_start, UCI_state.ponder ? &UCI_state.ponder_tm : &UCI_state.tm);
 }
 
 static void
@@ -376,6 +374,8 @@ uci_stop(const char *)
 static void
 uci_ponderhit(const char *)
 {
+	if (!UCI_state.ponder) return;
+
 	if (UCI_state.tm.lim.type == CLOCK)
 	{
 		UCI_state.tm.lim.time[other_color(UCI_state.us)] -= now() - UCI_state.enemy_start;
