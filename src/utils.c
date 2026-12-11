@@ -252,7 +252,7 @@ parse_rule50(const char *s, state_frame *sf)
 	sf->rule50 = get_digit(s[0]);
 	if (!sf->rule50) return 1;
 
-	for (i = 0; isdigit(s[i]); ++i)
+	for (i = 1; isdigit(s[i]); ++i)
 		sf->rule50 = (10 * sf->rule50) + get_digit(s[i]);
 
 	return i;
@@ -410,6 +410,7 @@ do_lan_move(position *p, const char *lan, state_frame *sf)
 	move m;
 	ptype pt;
 
+	m = (move) {};
 	m.from = square_of(get_file(lan[0]), get_rank(lan[1]));
 	m.to   = square_of(get_file(lan[2]), get_rank(lan[3]));
 
