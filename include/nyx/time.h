@@ -45,6 +45,9 @@ typedef struct
 	millis remaining, inc;
 	limit lim;
 	bool has_expired;
+
+	atomic_bool *step;
+	void *next;
 } time_manager;
 
 struct search_state;

@@ -25,6 +25,13 @@ tm_start(time_manager *tm)
 	tm->start = now();
 }
 
+static void
+tm_step(time_manager *tm)
+{
+	if (tm->step && atomic_load_explicit(tm->step, memory_order_acquire))
+		*tm = *(time_manager *) tm->next;
+}
+
 static bool
 tm_hard_expired_internal(const time_manager *tm, const struct search_state *ss)
 {
@@ -53,6 +60,8 @@ tm_hard_expired_internal(const time_manager *tm, const struct search_state *ss)
 bool
 tm_hard_expired(time_manager *tm, const struct search_state *ss)
 {
+	tm_step(tm);
+
 	if (tm->has_expired || tm_hard_expired_internal(tm, ss))
 	{
 		tm->has_expired = true;
@@ -78,6 +87,8 @@ tm_soft_expired(time_manager *tm, const struct search_state *ss, int score)
 {
 	if (ss->depth >= NUM_PLIES)
 		return true;
+
+	tm_step(tm);
 
 	switch (tm->lim.type)
 	{

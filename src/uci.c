@@ -25,7 +25,7 @@ constexpr usize STATE_FRAME_RING_BUFFER_SIZE = 150;
 static struct
 {
 	time_manager tm, ponder_tm;
-	atomic_bool stop;
+	atomic_bool stop, step;
 	position p;
 	color us;
 	usize frame;
@@ -357,8 +357,14 @@ uci_go(const char *args)
 
 	UCI_state.joined = false;
 	UCI_state.stop = false;
+	UCI_state.step = false;
 	UCI_state.tm.lim.stop = &UCI_state.stop;
-	UCI_state.ponder_tm = (time_manager) { .lim=(limit) { .type=INFINITE, .stop=&UCI_state.stop } };
+	UCI_state.ponder_tm = (time_manager)
+	{
+		.lim=(limit) { .type=INFINITE, .stop=&UCI_state.stop },
+		.next=&UCI_state.tm,
+		.step=&UCI_state.step,
+	};
 	tm = UCI_state.ponder ? &UCI_state.ponder_tm : &UCI_state.tm;
 	tm_start(tm);
 	thrd_create(&UCI_state.search_thread, &search_start, tm);
@@ -378,15 +384,17 @@ static void
 uci_ponderhit(const char *)
 {
 	if (!UCI_state.ponder) return;
+	UCI_state.ponder = false;
 
+	// TODO: following block doesnt do anything
 	if (UCI_state.tm.lim.type == CLOCK)
 	{
 		UCI_state.tm.lim.time[other_color(UCI_state.us)] -= now() - UCI_state.ponder_tm.start;
 		UCI_state.tm.lim.time[other_color(UCI_state.us)] += UCI_state.tm.lim.inc[other_color(UCI_state.us)];
 	}
 
-	UCI_state.ponder_tm = UCI_state.tm;
-	tm_start(&UCI_state.ponder_tm);
+	tm_start(&UCI_state.tm);
+	atomic_store_explicit(UCI_state.ponder_tm.step, true, memory_order_release);
 }
 
 static void
