@@ -41,13 +41,9 @@ static struct
 
 static struct
 {
-	usize transposition_table_capacity;
+	usize tt_cap;
 	usize threads;
 } UCI_config;
-
-#ifndef DEFAULT_TTSZK
-#define DEFAULT_TTSZK 10000
-#endif // DEFAULT_TTSZK
 
 static const struct
 {
@@ -56,8 +52,8 @@ static const struct
 	const char *name;
 } UCI_OPTIONS[] =
 {
-	{ 1, 33554432, DEFAULT_TTSZK, &UCI_config.transposition_table_capacity, "Hash"   },
-	{ 1,      256,             4, &UCI_config.threads                     , "Threads" },
+	{ 1, 33554432, 10000, &UCI_config.tt_cap,  "Hash"    },
+	{ 1,      256,     4, &UCI_config.threads, "Threads" },
 };
 
 static void uci_stop(const char *args);
@@ -182,7 +178,7 @@ uci_setoption(const char *args)
 		}
 	}
 
-	tt_resize(&UCI_state.tt, UCI_config.transposition_table_capacity * 1000);
+	tt_resize(&UCI_state.tt, UCI_config.tt_cap * 1000);
 	worker_pool_resize(&UCI_state.wp, UCI_config.threads);
 }
 
