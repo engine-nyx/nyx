@@ -28,12 +28,13 @@ worker(void *arg)
 	struct worker_pool *wp;
 	struct search_args sa;
 	bool main, parity;
-	struct search_result res;
 	usize index;
+	struct search_result res;
 
 	args = arg;
 	wp = args->wp;
-	wp = args->wp;
+	index = args->index;
+
 	mtx_lock(&wp->mtx);
 	parity = wp->search_parity;
 	if (++wp->ready == wp->num_workers)
@@ -112,6 +113,7 @@ void
 worker_pool_resize(struct worker_pool *wp, usize num_workers)
 {
 	usize i;
+	struct worker_args args[num_workers];
 
 	workers_shutdown(wp);
 
@@ -122,11 +124,13 @@ worker_pool_resize(struct worker_pool *wp, usize num_workers)
 
 	for (i = 0; i < wp->num_workers; ++i)
 	{
-		thrd_create(&wp->workers[i], worker, &(struct worker_args)
+		args[i] = (struct worker_args)
 		{
 			.wp=wp,
 			.index=i,
-		});
+		};
+
+		thrd_create(&wp->workers[i], worker, &args[i]);
 	}
 
 	mtx_lock(&wp->mtx);
