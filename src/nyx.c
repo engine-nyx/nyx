@@ -53,6 +53,7 @@ main(int argc, char **argv)
 	position_init();
 	evaluation_init();
 	search_init();
+	uci_init();
 
 	if (argc == 1)
 	{

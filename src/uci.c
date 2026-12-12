@@ -8,6 +8,7 @@
 #include <nyx/perft.h>
 #include <nyx/position.h>
 #include <nyx/search.h>
+#include <nyx/threads.h>
 #include <nyx/time.h>
 #include <nyx/transposition.h>
 #include <nyx/types.h>
@@ -28,17 +29,14 @@ static struct
 	atomic_bool stop, step;
 	position p;
 	color us;
-	usize frame;
 	state_frame sf[STATE_FRAME_RING_BUFFER_SIZE];
+	struct worker_pool wp;
 
 	bool ponder;
 
 	transposition_table tt;
 
 	bool quit;
-
-	atomic_bool joined;
-	thrd_t search_thread;
 } UCI_state;
 
 static struct
@@ -59,11 +57,19 @@ static const struct
 } UCI_OPTIONS[] =
 {
 	{ 1, 33554432, DEFAULT_TTSZK, &UCI_config.transposition_table_capacity, "ttszk"   },
-	{ 1,        1,             1, &UCI_config.threads                     , "threads" },
+	{ 1,       64,             1, &UCI_config.threads                     , "threads" },
 };
 
 static void uci_stop(const char *args);
 static void uci_position(const char *cmd);
+
+static void
+soft_quit(void)
+{
+	workers_wait(&UCI_state.wp);
+	workers_shutdown(&UCI_state.wp);
+	UCI_state.quit = true;
+}
 
 static void
 uci_quit(const char *args)
@@ -71,17 +77,10 @@ uci_quit(const char *args)
 	(void) args;
 
 	uci_stop("");
-	UCI_state.quit = true;
-}
-
-static void
-soft_quit(void)
-{
-	if (!UCI_state.joined)
-	{
-		thrd_join(UCI_state.search_thread, NULL);
-		UCI_state.joined = true;
-	}
+	workers_shutdown(&UCI_state.wp);
+	mtx_destroy(&UCI_state.wp.mtx);
+	cnd_destroy(&UCI_state.wp.request);
+	cnd_destroy(&UCI_state.wp.finished);
 	UCI_state.quit = true;
 }
 
@@ -184,6 +183,7 @@ uci_setoption(const char *args)
 	}
 
 	tt_resize(&UCI_state.tt, UCI_config.transposition_table_capacity * 1000);
+	worker_pool_resize(&UCI_state.wp, UCI_config.threads);
 }
 
 static const char *startpos = "rnbqkbnr/pppppppp/8/8/8/8/PPPPPPPP/RNBQKBNR w KQkq - 0 1";
@@ -202,6 +202,8 @@ is_move(const char *s)
 static void
 uci_position(const char *args)
 {
+	usize frame;
+
 	uci_stop("");
 
 	if (str_consume(&args, "startpos"))
@@ -225,29 +227,11 @@ uci_position(const char *args)
 	if (!str_ltrim(&args) || !str_consume(&args, "moves") || !str_ltrim(&args))
 		return;
 
-	for (UCI_state.frame = 1; is_move(args); UCI_state.frame = (UCI_state.frame + 1) % STATE_FRAME_RING_BUFFER_SIZE)
+	for (frame = 1; is_move(args); frame = (frame + 1) % STATE_FRAME_RING_BUFFER_SIZE)
 	{
-		args += do_lan_move(&UCI_state.p, args, UCI_state.sf + UCI_state.frame);
+		args += do_lan_move(&UCI_state.p, args, UCI_state.sf + frame);
 		if (!str_ltrim(&args)) break;
 	}
-}
-
-static int
-search_start(void *tm)
-{
-	struct search_result res;
-
-	res = search_uci(&UCI_state.p, tm, &UCI_state.tt);
-	FOUT("bestmove ");
-	print_move(res.pv[0]);
-	if (!is_null(res.pv[1]))
-	{
-		FOUT(" ponder ");
-		print_move(res.pv[1]);
-	}
-	FOUT("\n");
-
-	return EXIT_SUCCESS;
 }
 
 static void
@@ -355,7 +339,7 @@ uci_go(const char *args)
 		UCI_state.tm.hard = MIN(3 * UCI_state.tm.soft / 2, time_left);
 	}
 
-	UCI_state.joined = false;
+	tt_new_search(&UCI_state.tt);
 	UCI_state.stop = false;
 	UCI_state.step = false;
 	UCI_state.tm.lim.stop = &UCI_state.stop;
@@ -367,17 +351,14 @@ uci_go(const char *args)
 	};
 	tm = UCI_state.ponder ? &UCI_state.ponder_tm : &UCI_state.tm;
 	tm_start(tm);
-	thrd_create(&UCI_state.search_thread, &search_start, tm);
+	workers_search(&UCI_state.wp, &UCI_state.p, tm, &UCI_state.tt);
 }
 
 static void
 uci_stop(const char *)
 {
-	if (UCI_state.joined) return;
-
 	UCI_state.stop = true;
-	thrd_join(UCI_state.search_thread, NULL);
-	UCI_state.joined = true;
+	workers_wait(&UCI_state.wp);
 }
 
 static void
@@ -447,7 +428,6 @@ uci_loop(void)
 	char line[UCI_BUF_SIZE];
 
 	UCI_state.quit = false;
-	UCI_state.joined = true;
 
 	uci_default_options();
 	uci_ucinewgame("");
@@ -462,4 +442,12 @@ uci_loop(void)
 	}
 
 	tt_free(&UCI_state.tt);
+}
+
+void
+uci_init(void)
+{
+	mtx_init(&UCI_state.wp.mtx, mtx_plain);
+	cnd_init(&UCI_state.wp.request);
+	cnd_init(&UCI_state.wp.finished);
 }

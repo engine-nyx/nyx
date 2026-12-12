@@ -638,7 +638,6 @@ search_internal(position *pos, time_manager *tm, transposition_table *tt, bool i
 	pos->root_ply = 0;
 	ss->tm = tm;
 	res = (struct search_result) {};
-	tt_new_search(tt);
 
 	score = 0;
 	for (ss->depth = 0; !tm_soft_expired(tm, ss, score); ++ss->depth)
@@ -677,6 +676,7 @@ search(position *pos, limit lim, transposition_table *tt)
 
 	tm = (time_manager) { .lim=lim };
 	tm_start(&tm);
+	tt_new_search(tt);
 
 	return search_internal(pos, &tm, tt, false);
 }
@@ -685,6 +685,12 @@ struct search_result
 search_uci(position *pos, time_manager *tm, transposition_table *tt)
 {
 	return search_internal(pos, tm, tt, true);
+}
+
+struct search_result
+search_uci_quiet(position *pos, time_manager *tm, transposition_table *tt)
+{
+	return search_internal(pos, tm, tt, false);
 }
 
 void
