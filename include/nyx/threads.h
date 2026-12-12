@@ -1,3 +1,6 @@
+// Copyright (c) 2026 Kilian Chung
+// SPDX-License-Identifier: NLPL
+
 #ifndef NYX_THREADS_H
 #define NYX_THREADS_H
 
