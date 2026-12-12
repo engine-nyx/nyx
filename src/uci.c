@@ -46,7 +46,7 @@ static struct
 } UCI_config;
 
 #ifndef DEFAULT_TTSZK
-#define DEFAULT_TTSZK 100000
+#define DEFAULT_TTSZK 10000
 #endif // DEFAULT_TTSZK
 
 static const struct
@@ -56,8 +56,8 @@ static const struct
 	const char *name;
 } UCI_OPTIONS[] =
 {
-	{ 1, 33554432, DEFAULT_TTSZK, &UCI_config.transposition_table_capacity, "ttszk"   },
-	{ 1,      256,             4, &UCI_config.threads                     , "threads" },
+	{ 1, 33554432, DEFAULT_TTSZK, &UCI_config.transposition_table_capacity, "Hash"   },
+	{ 1,      256,             4, &UCI_config.threads                     , "Threads" },
 };
 
 static void uci_stop(const char *args);
