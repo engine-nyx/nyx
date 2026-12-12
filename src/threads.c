@@ -10,15 +10,27 @@
 #include <stdlib.h>
 #include <threads.h>
 
+struct worker_args
+{
+	struct worker_pool *wp;
+	usize index;
+};
+
+constexpr usize NUM_SEARCH_DEPTH_OFFSETS = 4;
+
 static int
 worker(void *arg)
 {
+	struct worker_args *args;
 	struct worker_pool *wp;
 	struct search_args sa;
 	bool main, parity;
 	struct search_result res;
+	usize index;
 
-	wp = arg;
+	args = arg;
+	wp = args->wp;
+	wp = args->wp;
 	mtx_lock(&wp->mtx);
 	parity = wp->search_parity;
 	if (++wp->ready == wp->num_workers)
@@ -41,10 +53,10 @@ worker(void *arg)
 		sa = wp->sa;
 		mtx_unlock(&wp->mtx);
 
-		main = thrd_equal(thrd_current(), *wp->workers);
+		main = !index;
 		if (main)
 		{
-			res = search_uci(&sa.pos, &sa.tm, &sa.tt);
+			res = search_uci(&sa.pos, &sa.tm, &sa.tt, 0);
 
 			FOUT("bestmove ");
 			print_move(res.pv[0]);
@@ -57,7 +69,7 @@ worker(void *arg)
 		}
 		else
 		{
-			search_uci_quiet(&sa.pos, &sa.tm, &sa.tt);
+			search_uci_quiet(&sa.pos, &sa.tm, &sa.tt, index % NUM_SEARCH_DEPTH_OFFSETS);
 		}
 
 		mtx_lock(&wp->mtx);
@@ -106,7 +118,13 @@ worker_pool_resize(struct worker_pool *wp, usize num_workers)
 	wp->ready = 0;
 
 	for (i = 0; i < wp->num_workers; ++i)
-		thrd_create(&wp->workers[i], worker, wp);
+	{
+		thrd_create(&wp->workers[i], worker, &(struct worker_args)
+		{
+			.wp=wp,
+			.index=i,
+		});
+	}
 
 	mtx_lock(&wp->mtx);
 	while (wp->ready != wp->num_workers)

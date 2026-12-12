@@ -626,7 +626,7 @@ uci_info(struct search_state *ss, int score, time_manager *tm)
 }
 
 static struct search_result
-search_internal(position *pos, time_manager *tm, transposition_table *tt, bool info_print)
+search_internal(position *pos, time_manager *tm, transposition_table *tt, unsigned initial_depth, bool info_print)
 {
 	struct search_state *ss;
 	struct search_result res;
@@ -640,7 +640,7 @@ search_internal(position *pos, time_manager *tm, transposition_table *tt, bool i
 	res = (struct search_result) {};
 
 	score = 0;
-	for (ss->depth = 0; !tm_soft_expired(tm, ss, score); ++ss->depth)
+	for (ss->depth = initial_depth; !tm_soft_expired(tm, ss, score); ++ss->depth)
 	{
 		// clear first records
 		ss->rec[0].num_captures = ss->rec[0].num_quiets = 0;
@@ -678,19 +678,19 @@ search(position *pos, limit lim, transposition_table *tt)
 	tm_start(&tm);
 	tt_new_search(tt);
 
-	return search_internal(pos, &tm, tt, false);
+	return search_internal(pos, &tm, tt, 0, false);
 }
 
 struct search_result
-search_uci(position *pos, time_manager *tm, transposition_table *tt)
+search_uci(position *pos, time_manager *tm, transposition_table *tt, unsigned initial_depth)
 {
-	return search_internal(pos, tm, tt, true);
+	return search_internal(pos, tm, tt, initial_depth, true);
 }
 
 struct search_result
-search_uci_quiet(position *pos, time_manager *tm, transposition_table *tt)
+search_uci_quiet(position *pos, time_manager *tm, transposition_table *tt, unsigned initial_depth)
 {
-	return search_internal(pos, tm, tt, false);
+	return search_internal(pos, tm, tt, initial_depth, false);
 }
 
 void
