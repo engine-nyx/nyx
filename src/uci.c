@@ -57,7 +57,7 @@ static const struct
 } UCI_OPTIONS[] =
 {
 	{ 1, 33554432, DEFAULT_TTSZK, &UCI_config.transposition_table_capacity, "ttszk"   },
-	{ 1,       64,             1, &UCI_config.threads                     , "threads" },
+	{ 1,      256,             4, &UCI_config.threads                     , "threads" },
 };
 
 static void uci_stop(const char *args);
