@@ -34,6 +34,7 @@ worker(void *arg)
 	args = arg;
 	wp = args->wp;
 	index = args->index;
+	main = !index;
 
 	mtx_lock(&wp->mtx);
 	parity = wp->search_parity;
@@ -57,7 +58,6 @@ worker(void *arg)
 		sa = wp->sa;
 		mtx_unlock(&wp->mtx);
 
-		main = !index;
 		if (main)
 		{
 			res = search_uci(&sa.pos, &sa.tm, &sa.tt, 0);
