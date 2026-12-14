@@ -2,6 +2,7 @@
 // SPDX-License-Identifier: NLPL
 
 #include <assert.h>
+#include <compat/threads.h>
 #include <nyx/int.h>
 #include <nyx/position.h>
 #include <nyx/threads.h>
@@ -11,7 +12,6 @@
 #include <nyx/search.h>
 #include <nyx/utils.h>
 #include <stdlib.h>
-#include <threads.h>
 
 struct worker_args
 {

@@ -4,12 +4,12 @@
 #ifndef NYX_THREADS_H
 #define NYX_THREADS_H
 
+#include <compat/threads.h>
 #include <nyx/int.h>
 #include <nyx/position.h>
 #include <nyx/time.h>
 #include <nyx/transposition.h>
 #include <nyx/types.h>
-#include <threads.h>
 
 struct search_args
 {
