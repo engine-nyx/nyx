@@ -11,6 +11,8 @@
 node_count
 perft(position *p, unsigned depth)
 {
+	if (!depth) return 1;
+
 	node_count nodes;
 	move ms[MAX_MOVES];
 	usize num_moves, i;
