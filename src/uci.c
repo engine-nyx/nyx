@@ -335,7 +335,6 @@ uci_go(const char *args)
 		UCI_state.tm.hard = MIN(3 * UCI_state.tm.soft / 2, time_left);
 	}
 
-	tt_new_search(&UCI_state.tt);
 	UCI_state.stop = false;
 	UCI_state.step = false;
 	UCI_state.tm.lim.stop = &UCI_state.stop;
