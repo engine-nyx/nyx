@@ -43,17 +43,39 @@ static struct
 {
 	usize tt_cap;
 	usize threads;
+	bool ponder;
 } UCI_config;
+
+enum option_type
+{
+	SPIN,
+	CHECK,
+};
+
+static void
+update_hash(void) { tt_resize(&UCI_state.tt, UCI_config.tt_cap * 1000); }
+static void
+update_threads(void) { worker_pool_resize(&UCI_state.wp, UCI_config.threads); }
 
 static const struct
 {
-	usize min, max, value;
-	usize *ptr;
+	enum option_type type;
+	union
+	{
+		struct
+		{
+			usize min, max, value;
+		};
+		bool check;
+	};
+	void *ptr;
 	const char *name;
+	void (*cb)(void);
 } UCI_OPTIONS[] =
 {
-	{ 1, 33554432, 10000, &UCI_config.tt_cap,  "Hash"    },
-	{ 1,      256,     4, &UCI_config.threads, "Threads" },
+	{ .type=SPIN , .min=1, .max=33554432, .value=10000, .ptr=&UCI_config.tt_cap , .name="Hash"   , .cb=update_hash    },
+	{ .type=SPIN , .min=1, .max=256     , .value=4    , .ptr=&UCI_config.threads, .name="Threads", .cb=update_threads },
+	{ .type=CHECK, .check=false                       , .ptr=&UCI_config.ponder , .name="Ponder" },
 };
 
 static void uci_stop(const char *args);
@@ -108,10 +130,22 @@ uci_options(void)
 	for (i = 0; i < lengthof(UCI_OPTIONS); ++i)
 	{
 		FOUT("option name %s ", UCI_OPTIONS[i].name);
-		FOUT("type spin ");
-		FOUT("default %zu ", UCI_OPTIONS[i].value);
-		FOUT("min %zu ", UCI_OPTIONS[i].min);
-		FOUT("max %zu\n", UCI_OPTIONS[i].max);
+
+		switch (UCI_OPTIONS[i].type)
+		{
+		case SPIN:
+			FOUT("type spin ");
+			FOUT("default %zu ", UCI_OPTIONS[i].value);
+			FOUT("min %zu ", UCI_OPTIONS[i].min);
+			FOUT("max %zu\n", UCI_OPTIONS[i].max);
+			break;
+		case CHECK:
+			FOUT("type check ");
+			FOUT("default %s\n", UCI_OPTIONS[i].value ? "true" : "false");
+			break;
+		default:
+			assert(false);
+		}
 	}
 }
 
@@ -125,7 +159,17 @@ uci_default_options(void)
 
 	for (i = 0; i < lengthof(UCI_OPTIONS); ++i)
 	{
-		snprintf(cmd, 4096, "name %s value %zu\n", UCI_OPTIONS[i].name, UCI_OPTIONS[i].value);
+		switch (UCI_OPTIONS[i].type)
+		{
+		case SPIN:
+			snprintf(cmd, 4096, "name %s value %zu\n", UCI_OPTIONS[i].name, UCI_OPTIONS[i].value);
+			break;
+		case CHECK:
+			snprintf(cmd, 4096, "name %s value %s\n", UCI_OPTIONS[i].name, UCI_OPTIONS[i].value ? "true" : "false");
+			break;
+		default:
+			assert(false);
+		}
 		uci_setoption(cmd);
 	}
 }
@@ -166,20 +210,37 @@ uci_setoption(const char *args)
 	assert(str_consume(&args, "name")); assert(str_ltrim(&args) && "setting separator");
 	for (i = 0; i < lengthof(UCI_OPTIONS); ++i)
 	{
-		if (str_consume(&args, UCI_OPTIONS[i].name))
+		if (!str_consume(&args, UCI_OPTIONS[i].name))
+			continue;
+
+		assert(str_ltrim(&args) && "setting separator");
+		assert(str_consume(&args, "value")); assert(str_ltrim(&args) && "setting separator");
+		switch (UCI_OPTIONS[i].type)
 		{
-			assert(str_ltrim(&args) && "setting separator");
-			assert(str_consume(&args, "value")); assert(str_ltrim(&args) && "setting separator");
+		case SPIN:
 			value = strtoull(args, nullptr, 10);
 			if (value < UCI_OPTIONS[i].min || value > UCI_OPTIONS[i].max)
 				assert(false);
-			*UCI_OPTIONS[i].ptr = value;
+			*(usize *) UCI_OPTIONS[i].ptr = value;
 			break;
+		case CHECK:
+			if (str_consume(&args, "true"))
+				*(bool *) UCI_OPTIONS[i].ptr = true;
+			else if (str_consume(&args, "false"))
+				*(bool *) UCI_OPTIONS[i].ptr = false;
+			else
+				assert(false);
+			break;
+		default:
+			assert(false);
 		}
+		break;
 	}
 
-	tt_resize(&UCI_state.tt, UCI_config.tt_cap * 1000);
-	worker_pool_resize(&UCI_state.wp, UCI_config.threads);
+	assert(i != lengthof(UCI_OPTIONS) && "unknown option");
+
+	if (UCI_OPTIONS[i].cb)
+		UCI_OPTIONS[i].cb();
 }
 
 static const char *startpos = "rnbqkbnr/pppppppp/8/8/8/8/PPPPPPPP/RNBQKBNR w KQkq - 0 1";
@@ -242,6 +303,7 @@ uci_go(const char *args)
 	if (str_consume(&args, "ponder"))
 	{
 		if (!str_ltrim(&args)) assert(false);
+		if (!UCI_config.ponder) return;
 		UCI_state.ponder = true;
 	}
 
