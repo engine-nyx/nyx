@@ -197,23 +197,6 @@ decode(position *pos, state_frame *sf, u64 index, const char *men)
 	}
 }
 
-static unsigned
-count_pawns(const char *men)
-{
-	unsigned pawns;
-
-	pawns = 0;
-	while ((men = strchr(men, 'P')))
-		++pawns;
-	return pawns;
-}
-
-static void
-generate_(const char *men)
-{
-	(void) men;
-}
-
 void
 egtb_init(void)
 {
@@ -247,8 +230,4 @@ egtb_init(void)
 			C[sq][man] = C[sq - 1][man - 1] + C[sq - 1][man];
 		}
 	}
-
-	(void) generate_;
-	(void) count_pawns;
-	(void) index_of;
 }
