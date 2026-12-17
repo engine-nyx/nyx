@@ -107,23 +107,29 @@ u64
 encode(const position *pos)
 {
 	unsigned sym;
-	u64 tie[2];
+	u64 index, tie[2];
 
 	sym = SYMMETRY[king_square(pos, WHITE)];
 
 	if (pos->by_ptype[PAWN])
-		return index_of(pos, sym & VERTICAL);
+	{
+		index = index_of(pos, sym & VERTICAL);
+	}
+	else if (!(sym & TIEBREAK))
+	{
+		index = index_of(pos, sym);
+	}
+	else
+	{
+		tie[0] = index_of(pos, (sym & ~TIEBREAK) & ~DIAGONAL);
+		tie[1] = index_of(pos, (sym & ~TIEBREAK) | DIAGONAL);
+		index = MIN(tie[0], tie[1]);
+	}
 
-	if (!(sym & TIEBREAK))
-		return index_of(pos, sym);
-
-	tie[0] = index_of(pos, (sym & ~TIEBREAK) & ~DIAGONAL);
-	tie[1] = index_of(pos, (sym & ~TIEBREAK) | DIAGONAL);
-
-	return ((MIN(tie[0], tie[1])) << 1) + white_black(0, 1, pos->stm);
+	return (index << 1) + white_black(0, 1, pos->stm);
 }
 
-unsigned
+static unsigned
 binomial_coefficient_binary_search(unsigned le, unsigned men)
 {
 	unsigned step;
@@ -182,6 +188,7 @@ decode(position *pos, state_frame *sf, u64 index, const char *men)
 		pc = pctype_of(pt, c);
 
 		for (group_size = 1; i >= group_size && men[i] == men[i - group_size]; ++group_size);
+		i -= group_size - 1;
 
 		group = index % C[pt == PAWN ? 48 : 64][group_size];
 		index /= C[pt == PAWN ? 48 : 64][group_size];
