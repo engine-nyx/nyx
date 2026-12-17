@@ -2,6 +2,7 @@
 // SPDX-License-Identifier: NLPL
 
 #include <nyx/attacks.h>
+#include <nyx/egtb.h>
 #include <nyx/evaluation.h>
 #include <nyx/generation.h>
 #include <nyx/position.h>
@@ -54,6 +55,7 @@ main(int argc, char **argv)
 	evaluation_init();
 	search_init();
 	uci_init();
+	egtb_init();
 
 	if (argc == 1)
 	{

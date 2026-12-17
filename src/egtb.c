@@ -1,0 +1,254 @@
+#include <assert.h>
+#include <nyx/egtb.h>
+#include <nyx/generation.h>
+#include <nyx/position.h>
+#include <nyx/types.h>
+#include <nyx/utils.h>
+#include <string.h>
+
+constexpr usize MAX_MEN = 7;
+static unsigned C[NUM_SQUARES + 1][MAX_MEN + 1];
+
+
+enum symmetry_axis
+{
+	IDENTITY = 0,
+	VERTICAL = 1,
+	HORIZONTAL = 2,
+	DIAGONAL = 4,
+	TIEBREAK = 8,
+};
+constexpr usize NUM_SYMMETRIES = 8;
+static square SYMMETRY_MAP[NUM_SYMMETRIES][NUM_SQUARES];
+static const unsigned SYMMETRY[NUM_SQUARES] =
+{
+	 8,  0,  0,  0,  1,  1,  1,  9,
+	 4,  8,  0,  0,  1,  1,  9,  5,
+	 4,  4,  8,  0,  1,  9,  5,  5,
+	 4,  4,  4,  8,  9,  5,  5,  5,
+	 6,  6,  6, 10, 11,  7,  7,  7,
+	 6,  6, 10,  2,  3, 11,  7,  7,
+	 6, 10,  2,  2,  3,  3, 11,  7,
+	10,  2,  2,  2,  3,  3,  3, 11,
+};
+
+static pctype
+next_pctype(const position *pos, bitboard mask)
+{
+	color c;
+	ptype pt;
+
+	for (c = 0; c < NUM_COLORS; ++c)
+	{
+		for (pt = KING; pt >= PAWN; --pt)
+		{
+			if (pos->by_color[c] & pos->by_ptype[pt] & mask)
+				return pctype_of(pt, c);
+		}
+	}
+
+	return EMPTY;
+}
+
+static void
+bubble_sort(square *sqs, usize num_men)
+{
+	usize i;
+	square swap;
+
+	for (i = num_men - 1; i; --i)
+	{
+		if (sqs[i] >= sqs[i - 1])
+			break;
+
+		swap = sqs[i];
+		sqs[i] = sqs[i - 1];
+		sqs[i - 1] = swap;
+	}
+}
+
+static u64
+index_of(const position *pos, unsigned symmetry)
+{
+	u64 index;
+	bitboard mask, bb;
+	pctype pc;
+	unsigned man;
+	square sqs[MAX_MEN + 1];
+
+	index = 0;
+	mask = FULLBB;
+
+	while ((pc = next_pctype(pos, mask)))
+	{
+		bb = pos->by_color[color_of(pc)] & pos->by_ptype[ptype_of(pc)];
+		mask &= ~bb;
+
+		assert(bb);
+		assert(popcnt(bb) <= MAX_MEN);
+
+		for (man = 0; bb; ++man)
+		{
+			sqs[man] = SYMMETRY_MAP[symmetry][pop_lsb(&bb)];
+			bubble_sort(sqs, man + 1);
+		}
+
+		// domain expansion
+		index *= C[ptype_of(pc) == PAWN ? 48 : 64][man];
+
+		while (man--)
+			index += C[sqs[man] - (ptype_of(pc) == PAWN ? 8 : 0)][man + 1];
+	}
+
+	return index;
+}
+
+u64
+encode(const position *pos)
+{
+	unsigned sym;
+	u64 tie[2];
+
+	sym = SYMMETRY[king_square(pos, WHITE)];
+
+	if (pos->by_ptype[PAWN])
+		return index_of(pos, sym & VERTICAL);
+
+	if (!(sym & TIEBREAK))
+		return index_of(pos, sym);
+
+	tie[0] = index_of(pos, (sym & ~TIEBREAK) & ~DIAGONAL);
+	tie[1] = index_of(pos, (sym & ~TIEBREAK) | DIAGONAL);
+
+	return ((MIN(tie[0], tie[1])) << 1) + white_black(0, 1, pos->stm);
+}
+
+unsigned
+binomial_coefficient_binary_search(unsigned le, unsigned men)
+{
+	unsigned step;
+	unsigned guess;
+
+	guess = NUM_SQUARES / 2;
+	for (step = guess / 2; step; step /= 2)
+	{
+		if (C[guess][men] <= le)
+			guess += step;
+		else
+			guess -= step;
+
+		assert(guess < NUM_SQUARES);
+	}
+
+	if (C[guess][men] > le)
+		--guess;
+
+	assert(C[guess][men] <= le && (guess == NUM_SQUARES - 1 || C[guess + 1][men] > le));
+
+	return guess;
+}
+
+void
+decode(position *pos, state_frame *sf, u64 index, const char *men)
+{
+	usize i, num_men, group_size;
+	color c;
+	ptype pt;
+	pctype pc;
+	square sq;
+	u64 group;
+
+	*pos = (position) { .sf=sf };
+	pos->stm = index & 1;
+	index >>= 1;
+
+	c = BLACK;
+	num_men = strlen(men);
+
+	for (i = strlen(men) - 1; i < num_men; --i)
+	{
+		switch (men[i])
+		{
+		case 'K': pt = KING; break;
+		case 'Q': pt = QUEEN; break;
+		case 'R': pt = ROOK; break;
+		case 'B': pt = BISHOP; break;
+		case 'N': pt = KNIGHT; break;
+		case 'P': pt = PAWN; break;
+		case 'v': c = WHITE; continue;
+		default: assert(false); break;
+		}
+
+		pc = pctype_of(pt, c);
+
+		for (group_size = 1; i >= group_size && men[i] == men[i - group_size]; ++group_size);
+
+		group = index % C[pt == PAWN ? 48 : 64][group_size];
+		index /= C[pt == PAWN ? 48 : 64][group_size];
+
+		for (; group_size; --group_size)
+		{
+			sq = binomial_coefficient_binary_search(group, group_size);
+			group -= C[sq][group_size];
+			sq += ptype_of(pc) == PAWN ? 8 : 0;
+
+			put_piece(pos, pc, sq);
+		}
+	}
+}
+
+static unsigned
+count_pawns(const char *men)
+{
+	unsigned pawns;
+
+	pawns = 0;
+	while ((men = strchr(men, 'P')))
+		++pawns;
+	return pawns;
+}
+
+static void
+generate_(const char *men)
+{
+	(void) men;
+}
+
+void
+egtb_init(void)
+{
+	unsigned file, rank, man;
+	square sq;
+
+	for (file = 0; file < 8; ++file)
+	{
+		for (rank = 0; rank < 8; ++rank)
+		{
+			sq = square_of(file, rank);
+
+			SYMMETRY_MAP[0][sq] = square_of(file, rank);
+			SYMMETRY_MAP[1][sq] = square_of(7 - file, rank);
+			SYMMETRY_MAP[2][sq] = square_of(file, 7 - rank);
+			SYMMETRY_MAP[3][sq] = square_of(7 - file, 7 - rank);
+			SYMMETRY_MAP[4][sq] = square_of(rank, file);
+			SYMMETRY_MAP[5][sq] = square_of(rank, 7 - file);
+			SYMMETRY_MAP[6][sq] = square_of(7 - rank, file);
+			SYMMETRY_MAP[7][sq] = square_of(7 - rank, 7 - file);
+
+			C[sq][0] = 1;
+		}
+	}
+	C[64][0] = 1;
+
+	for (man = 1; man <= MAX_MEN; ++man)
+	{
+		for (sq = man; sq < NUM_SQUARES + 1; ++sq)
+		{
+			C[sq][man] = C[sq - 1][man - 1] + C[sq - 1][man];
+		}
+	}
+
+	(void) generate_;
+	(void) count_pawns;
+	(void) index_of;
+}
