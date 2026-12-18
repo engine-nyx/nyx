@@ -1,4 +1,5 @@
 #include <assert.h>
+#include <nyx/attacks.h>
 #include <nyx/egtb.h>
 #include <nyx/generation.h>
 #include <nyx/position.h>
@@ -208,7 +209,7 @@ binomial_coefficient_binary_search(unsigned le, unsigned men)
 	return guess;
 }
 
-void
+static void
 decode(position *pos, state_frame *sf, u64 index, const char *men)
 {
 	usize i, num_men, group_size;
@@ -258,27 +259,49 @@ decode(position *pos, state_frame *sf, u64 index, const char *men)
 	}
 }
 
-bitmap
+static bitmap
 terminals_rec(position *pos, pctype *pc, usize *group_size, bitmap bm)
 {
-	square sqs[MAX_MEN + 1];
+	square sqs[MAX_MEN + 1], sq_limit;
 	usize man;
-	bool done;
+	color c;
 
 	if (!*pc || !*group_size)
 	{
-		if (is_mate(pos))
-			bm_set(bm, encode(pos));
+		for (c = 0; c < NUM_COLORS; ++c)
+		{
+			pos->stm = c;
+			pos->sf->checkers = attackers_to(pos, king_square(pos, c)) & pos->by_color[other_color(c)];
+			finalize_position(pos);
+			if (is_mated(pos))
+				bm_set(bm, encode(pos));
+		}
 
 		return bm;
 	}
 
 	man = 0;
-	sqs[man] = 0;
-	done = false;
+	sqs[man] = ptype_of(*pc) == PAWN ? 8 : 0;
+	sq_limit = ptype_of(*pc) == PAWN ? NUM_SQUARES - 8 : NUM_SQUARES;
 
-	while (!done)
+	while (true)
 	{
+		if (man == *group_size || sqs[man] == sq_limit)
+		{
+			if (!man--)
+				break;
+
+			remove_piece(pos, sqs[man]);
+			++sqs[man];
+			continue;
+		}
+
+		if (pos->by_square[sqs[man]] != EMPTY)
+		{
+			++sqs[man];
+			continue;
+		}
+
 		put_piece(pos, *pc, sqs[man]);
 		++man;
 
@@ -290,28 +313,15 @@ terminals_rec(position *pos, pctype *pc, usize *group_size, bitmap bm)
 		{
 			sqs[man] = sqs[man - 1] + 1;
 		}
-
-		while (sqs[man] == NUM_SQUARES || man == *group_size)
-		{
-			if (!man--)
-			{
-				done = true;
-				break;
-			}
-
-			remove_piece(pos, sqs[man]);
-			++sqs[man];
-			continue;
-		}
 	}
 
 	return bm;
 }
 
-bitmap
+static bitmap
 terminals(const char *men)
 {
-	usize num_men, group_size;
+	usize group_size;
 	usize bits;
 	usize i, j;
 	ptype pt;
@@ -322,8 +332,8 @@ terminals(const char *men)
 	position *pos;
 	state_frame *sf;
 
-	num_men = strlen(men);
 	bits = 1;
+	c = WHITE;
 
 	for (j = i = 0; men[i]; ++i)
 	{
@@ -335,7 +345,7 @@ terminals(const char *men)
 		case 'B': pt = BISHOP; break;
 		case 'N': pt = KNIGHT; break;
 		case 'P': pt = PAWN; break;
-		case 'v': c = WHITE; continue;
+		case 'v': c = BLACK; continue;
 		default: assert(false); break;
 		}
 
@@ -348,14 +358,24 @@ terminals(const char *men)
 
 		bits *= C[pt == PAWN ? 48 : 64][group_size];
 	}
+	bits *= 2; // stm encoding
 
 	pcs[j] = EMPTY;
 	group_sizes[j] = 0;
 	sf = &(state_frame) { };
 	pos = &(position) { .sf=sf };
-	finalize_position(pos);
 
 	return terminals_rec(pos, pcs, group_sizes, bitmap_of(bits));
+}
+
+void
+egtable(const char *men)
+{
+	(void) bm_get;
+	(void) bm_unset;
+	(void) decode;
+
+	terminals(men);
 }
 
 void
