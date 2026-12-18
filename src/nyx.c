@@ -57,9 +57,16 @@ main(int argc, char **argv)
 	uci_init();
 	egtb_init();
 
-	if (argc == 1)
+	if (argc == 1 || !strcmp(argv[1], "uci"))
 	{
 		uci_loop();
+	}
+	else if (argc > 1 && !strcmp(argv[1], "egtb"))
+	{
+		usize arg;
+
+		for (arg = 2; arg < (unsigned) argc; ++arg)
+			egtable(argv[arg]);
 	}
 	else
 	{
