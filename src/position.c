@@ -95,7 +95,7 @@ put_piece(position *p, pctype pc, square sq)
 	p->key ^= zobrist_of(pc, sq);
 }
 
-static void
+void
 remove_piece(position *p, square sq)
 {
 	pctype pc;
@@ -626,7 +626,16 @@ captured_piece(const position *pos, move m)
 	return pos->by_square[m.to];
 }
 
-bool in_check(const position *pos)
+bool
+in_check(const position *pos)
 {
 	return (bool) pos->sf->checkers;
+}
+
+bool
+is_mate(const position *pos)
+{
+	move ms[MAX_MOVES];
+
+	return in_check(pos) && !generate_evasions(pos, ms);
 }

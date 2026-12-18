@@ -38,6 +38,7 @@ typedef struct
 } position;
 
 void put_piece(position *p, pctype pc, square sq);
+void remove_piece(position *p, square sq);
 
 void do_move(position *p, move m, state_frame *sf);
 void undo_move(position *p, move m);
@@ -51,6 +52,7 @@ bool is_capture(const position *pos, move m);
 bool in_check(const position *pos);
 bool gives_check(const position *pos, move m);
 pctype captured_piece(const position *pos, move m);
+bool is_mate(const position *pos);
 
 void finalize_position(position *p);
 
