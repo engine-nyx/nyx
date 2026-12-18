@@ -4,11 +4,65 @@
 #include <nyx/position.h>
 #include <nyx/types.h>
 #include <nyx/utils.h>
+#include <stdlib.h>
 #include <string.h>
 
 constexpr usize MAX_MEN = 7;
 static unsigned C[NUM_SQUARES + 1][MAX_MEN + 1];
 
+typedef struct
+{
+	usize bytes;
+	char *data;
+} bitmap;
+
+static bitmap
+bitmap_of(usize bits)
+{
+	bitmap bm;
+
+	bm.bytes = (bits + 7) / 8;
+	bm.data = calloc(bm.bytes, 1);
+	assert(bm.data);
+
+	return bm;
+}
+
+static void
+bm_set(bitmap bm, usize index)
+{
+	usize byte, bit;
+
+	byte = index / 8;
+	bit  = index % 8;
+
+	assert(byte < bm.bytes);
+	bm.data[byte] |= 1 << bit;
+}
+
+static void
+bm_unset(bitmap bm, usize index)
+{
+	usize byte, bit;
+
+	byte = index / 8;
+	bit  = index % 8;
+
+	assert(byte < bm.bytes);
+	bm.data[byte] &= ~(1 << bit);
+}
+
+static bool
+bm_get(bitmap bm, usize index)
+{
+	usize byte, bit;
+
+	byte = index / 8;
+	bit  = index % 8;
+
+	assert(byte < bm.bytes);
+	return bm.data[byte] & (1 << bit);
+}
 
 enum symmetry_axis
 {
@@ -191,7 +245,7 @@ decode(position *pos, state_frame *sf, u64 index, const char *men)
 		i -= group_size - 1;
 
 		group = index % C[pt == PAWN ? 48 : 64][group_size];
-		index /= C[pt == PAWN ? 48 : 64][group_size];
+		index = index / C[pt == PAWN ? 48 : 64][group_size];
 
 		for (; group_size; --group_size)
 		{
@@ -202,6 +256,106 @@ decode(position *pos, state_frame *sf, u64 index, const char *men)
 			put_piece(pos, pc, sq);
 		}
 	}
+}
+
+bitmap
+terminals_rec(position *pos, pctype *pc, usize *group_size, bitmap bm)
+{
+	square sqs[MAX_MEN + 1];
+	usize man;
+	bool done;
+
+	if (!*pc || !*group_size)
+	{
+		if (is_mate(pos))
+			bm_set(bm, encode(pos));
+
+		return bm;
+	}
+
+	man = 0;
+	sqs[man] = 0;
+	done = false;
+
+	while (!done)
+	{
+		put_piece(pos, *pc, sqs[man]);
+		++man;
+
+		if (man == *group_size)
+		{
+			terminals_rec(pos, pc + 1, group_size + 1, bm);
+		}
+		else
+		{
+			sqs[man] = sqs[man - 1] + 1;
+		}
+
+		while (sqs[man] == NUM_SQUARES || man == *group_size)
+		{
+			if (!man--)
+			{
+				done = true;
+				break;
+			}
+
+			remove_piece(pos, sqs[man]);
+			++sqs[man];
+			continue;
+		}
+	}
+
+	return bm;
+}
+
+bitmap
+terminals(const char *men)
+{
+	usize num_men, group_size;
+	usize bits;
+	usize i, j;
+	ptype pt;
+	color c;
+
+	pctype pcs[MAX_MEN + 2];
+	usize group_sizes[MAX_MEN + 2];
+	position *pos;
+	state_frame *sf;
+
+	num_men = strlen(men);
+	bits = 1;
+
+	for (j = i = 0; men[i]; ++i)
+	{
+		switch (men[i])
+		{
+		case 'K': pt = KING; break;
+		case 'Q': pt = QUEEN; break;
+		case 'R': pt = ROOK; break;
+		case 'B': pt = BISHOP; break;
+		case 'N': pt = KNIGHT; break;
+		case 'P': pt = PAWN; break;
+		case 'v': c = WHITE; continue;
+		default: assert(false); break;
+		}
+
+		for (group_size = 1; men[i] == men[i + group_size]; ++group_size);
+		i += group_size - 1;
+
+		pcs[j] = pctype_of(pt, c);
+		group_sizes[j] = group_size;
+		++j;
+
+		bits *= C[pt == PAWN ? 48 : 64][group_size];
+	}
+
+	pcs[j] = EMPTY;
+	group_sizes[j] = 0;
+	sf = &(state_frame) { };
+	pos = &(position) { .sf=sf };
+	finalize_position(pos);
+
+	return terminals_rec(pos, pcs, group_sizes, bitmap_of(bits));
 }
 
 void
