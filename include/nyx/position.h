@@ -52,7 +52,7 @@ bool is_capture(const position *pos, move m);
 bool in_check(const position *pos);
 bool gives_check(const position *pos, move m);
 pctype captured_piece(const position *pos, move m);
-bool is_mate(const position *pos);
+bool is_mated(const position *pos);
 
 void finalize_position(position *p);
 

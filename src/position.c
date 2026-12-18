@@ -633,9 +633,9 @@ in_check(const position *pos)
 }
 
 bool
-is_mate(const position *pos)
+is_mated(const position *pos)
 {
 	move ms[MAX_MOVES];
 
-	return in_check(pos) && !generate_evasions(pos, ms);
+	return in_check(pos) && !generate_legals(pos, ms);
 }
