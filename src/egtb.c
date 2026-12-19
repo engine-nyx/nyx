@@ -8,12 +8,12 @@
 #include <stdlib.h>
 #include <string.h>
 
-constexpr usize MAX_MEN = 7;
 static unsigned C[NUM_SQUARES + 1][MAX_MEN + 1];
 
 typedef struct
 {
-	usize bytes;
+	usize bytes, pad;
+	bool empty;
 	char *data;
 } bitmap;
 
@@ -22,6 +22,8 @@ bitmap_of(usize bits)
 {
 	bitmap bm;
 
+	bm.empty = true;
+	bm.pad = 7 - ((bits + 7) % 8);
 	bm.bytes = (bits + 7) / 8;
 	bm.data = calloc(bm.bytes, 1);
 	assert(bm.data);
@@ -34,23 +36,12 @@ bm_set(bitmap bm, usize index)
 {
 	usize byte, bit;
 
+	bm.empty = false;
 	byte = index / 8;
 	bit  = index % 8;
 	assert(byte < bm.bytes);
 
 	bm.data[byte] |= 1 << bit;
-}
-
-static void
-bm_unset(bitmap bm, usize index)
-{
-	usize byte, bit;
-
-	byte = index / 8;
-	bit  = index % 8;
-	assert(byte < bm.bytes);
-
-	bm.data[byte] &= ~(1 << bit);
 }
 
 static bool
@@ -63,6 +54,13 @@ bm_get(bitmap bm, usize index)
 
 	assert(byte < bm.bytes);
 	return bm.data[byte] & (1 << bit);
+}
+
+static void
+bm_clear(bitmap bm)
+{
+	bm.empty = true;
+	memset(bm.data, 0, bm.bytes);
 }
 
 enum symmetry_axis
@@ -410,16 +408,76 @@ terminals(const char *men)
 	return terminals_rec(pos, pcs, group_sizes, bitmap_of(bits));
 }
 
-void
+/* TODO:
+ * - en passant
+ * - applying wins/losses from bm to table
+ * - generate unmoves (pawn backwards moves specifically)
+ */
+struct endgame_table
 egtable(const char *men)
 {
-	(void) bm_get;
-	(void) bm_unset;
-	(void) decode;
+	usize domain, current, i;
+	struct endgame_table egt;
+	bitmap frontier[2];
+	position *pos;
+	state_frame sf[2];
+	move ms[MAX_MOVES];
 
-	bitmap current, next;
+	current = 0;
+	frontier[current] = terminals(men);
+	domain = (frontier[current].bytes * 8) - frontier[current].pad;
+	egt.data = calloc((domain + 3) / 4, 1);
+	strncpy(egt.men, men, MAX_MEN + 1);
 
-	terminals(men);
+	while (!frontier[current].empty)
+	{
+		for (i = 0; i < frontier[current].bytes * 8; ++i)
+		{
+			if (!bm_get(frontier[current], i))
+				continue;
+
+			decode(pos, sf, i, men);
+
+			// forwards
+			generate_legals(pos, ms);
+			for (move m : ms)
+			{
+				// check if all win, all loss, or inconclusive
+				do_move(pos, m, sf + 1);
+				if (m.type == EN_PASSANT || pos->by_square[m.to] != EMPTY)
+				{
+					// check smaller
+				}
+				else if (m.type == PROMOTION)
+				{
+					// check sibling table
+				}
+				else
+				{
+
+				}
+				undo_move(pos, m);
+			}
+
+			// backwards
+			generate_legals(pos, ms);
+			for (move m : ms)
+			{
+				if (m.type != NORMAL || pos->by_square[m.to] != EMPTY)
+					continue;
+
+				do_move(pos, m, sf + 1);
+				if (egt.data[i] == UNKNOWN) // TODO: impl egt_set()
+					bm_set(frontier[current ^ 1], encode(pos));
+				undo_move(pos, m);
+			}
+		}
+
+		bm_clear(frontier[current]);
+		current ^= 1;
+	}
+
+	return egt;
 }
 
 void
