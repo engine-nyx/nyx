@@ -36,8 +36,8 @@ bm_set(bitmap bm, usize index)
 
 	byte = index / 8;
 	bit  = index % 8;
-
 	assert(byte < bm.bytes);
+
 	bm.data[byte] |= 1 << bit;
 }
 
@@ -48,8 +48,8 @@ bm_unset(bitmap bm, usize index)
 
 	byte = index / 8;
 	bit  = index % 8;
-
 	assert(byte < bm.bytes);
+
 	bm.data[byte] &= ~(1 << bit);
 }
 
@@ -67,7 +67,7 @@ bm_get(bitmap bm, usize index)
 
 enum symmetry_axis
 {
-	IDENTITY = 0,
+	IDENTICAL = 0,
 	VERTICAL = 1,
 	HORIZONTAL = 2,
 	DIAGONAL = 4,
@@ -86,6 +86,14 @@ static const unsigned SYMMETRY[NUM_SQUARES] =
 	 6, 10,  2,  2,  3,  3, 11,  7,
 	10,  2,  2,  2,  3,  3,  3, 11,
 };
+static const unsigned WHITE_KING_INDEX[NUM_SQUARES] =
+{
+	                              [D4] = 9,
+	                    [C3] = 7, [D3] = 8,
+	          [B2] = 4, [C2] = 5, [D2] = 6,
+	[A1] = 0, [B1] = 1, [C1] = 2, [D1] = 3,
+};
+static const square WHITE_KING_INDEX_INVERSE[10] = { A1, B1, C1, D1, B2, C2, D2, C3, D3, D4 };
 
 static pctype
 next_pctype(const position *pos, bitboard mask)
@@ -148,11 +156,25 @@ index_of(const position *pos, unsigned symmetry)
 			bubble_sort(sqs, man + 1);
 		}
 
-		// domain expansion
-		index *= C[ptype_of(pc) == PAWN ? 48 : 64][man];
+		if (pc == WHITE_KING)
+		{
+			assert(man == 1);
+			assert(index == 0);
 
-		while (man--)
-			index += C[sqs[man] - (ptype_of(pc) == PAWN ? 8 : 0)][man + 1];
+			// white king's index is always on left side (with pawns)
+			// or in lower left triangle (no pawns)
+			index = pos->by_ptype[PAWN] ?
+				(rank_of(sqs[0]) << 2) | (sqs[0] & 3) :
+				WHITE_KING_INDEX[sqs[0]];
+		}
+		else
+		{
+			// domain expansion
+			index *= C[ptype_of(pc) == PAWN ? 48 : 64][man];
+
+			while (man--)
+				index += C[sqs[man] - (ptype_of(pc) == PAWN ? 8 : 0)][man + 1];
+		}
 	}
 
 	return index;
@@ -209,7 +231,7 @@ binomial_coefficient_binary_search(unsigned le, unsigned men)
 	return guess;
 }
 
-static void
+void
 decode(position *pos, state_frame *sf, u64 index, const char *men)
 {
 	usize i, num_men, group_size;
@@ -218,11 +240,13 @@ decode(position *pos, state_frame *sf, u64 index, const char *men)
 	pctype pc;
 	square sq;
 	u64 group;
+	bool has_pawns;
 
 	*pos = (position) { .sf=sf };
 	pos->stm = index & 1;
 	index >>= 1;
 
+	has_pawns = false;
 	c = BLACK;
 	num_men = strlen(men);
 
@@ -235,7 +259,7 @@ decode(position *pos, state_frame *sf, u64 index, const char *men)
 		case 'R': pt = ROOK; break;
 		case 'B': pt = BISHOP; break;
 		case 'N': pt = KNIGHT; break;
-		case 'P': pt = PAWN; break;
+		case 'P': pt = PAWN; has_pawns = true; break;
 		case 'v': c = WHITE; continue;
 		default: assert(false); break;
 		}
@@ -244,6 +268,21 @@ decode(position *pos, state_frame *sf, u64 index, const char *men)
 
 		for (group_size = 1; i >= group_size && men[i] == men[i - group_size]; ++group_size);
 		i -= group_size - 1;
+
+		if (pc == WHITE_KING)
+		{
+			assert(group_size == 1);
+			assert(index < (has_pawns ? 32 : 10));
+
+			if (has_pawns)
+				sq = square_of(index & BITMASK(2), index >> 2);
+			else
+				sq = WHITE_KING_INDEX_INVERSE[index];
+			index = 0;
+
+			put_piece(pos, pc, sq);
+			continue;
+		}
 
 		group = index % C[pt == PAWN ? 48 : 64][group_size];
 		index = index / C[pt == PAWN ? 48 : 64][group_size];
@@ -326,12 +365,14 @@ terminals(const char *men)
 	usize i, j;
 	ptype pt;
 	color c;
+	bool has_pawns;
 
 	pctype pcs[MAX_MEN + 2];
 	usize group_sizes[MAX_MEN + 2];
 	position *pos;
 	state_frame *sf;
 
+	has_pawns = false;
 	bits = 1;
 	c = WHITE;
 
@@ -344,7 +385,7 @@ terminals(const char *men)
 		case 'R': pt = ROOK; break;
 		case 'B': pt = BISHOP; break;
 		case 'N': pt = KNIGHT; break;
-		case 'P': pt = PAWN; break;
+		case 'P': pt = PAWN; has_pawns = true; break;
 		case 'v': c = BLACK; continue;
 		default: assert(false); break;
 		}
@@ -358,11 +399,12 @@ terminals(const char *men)
 
 		bits *= C[pt == PAWN ? 48 : 64][group_size];
 	}
+	bits = (bits / 64) * (has_pawns ? 32 : 10); // symmetry compression
 	bits *= 2; // stm encoding
 
 	pcs[j] = EMPTY;
 	group_sizes[j] = 0;
-	sf = &(state_frame) { };
+	sf = &(state_frame) {};
 	pos = &(position) { .sf=sf };
 
 	return terminals_rec(pos, pcs, group_sizes, bitmap_of(bits));
@@ -374,6 +416,8 @@ egtable(const char *men)
 	(void) bm_get;
 	(void) bm_unset;
 	(void) decode;
+
+	bitmap current, next;
 
 	terminals(men);
 }
